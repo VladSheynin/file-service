@@ -1,0 +1,19 @@
+spring:
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+app:
+  storage:
+    minio:
+      url: ${MINIO_URL:http://minio:9000}
+      bucket: ${MINIO_BUCKET:pdf-files}
+      access-key: ${MINIO_ACCESS_KEY:minioadmin}
+      secret-key: ${MINIO_SECRET_KEY:minioadmin}
+
+logging:
+  level:
+    ru.otp.fileservice: DEBUG
+    io.minio: INFO

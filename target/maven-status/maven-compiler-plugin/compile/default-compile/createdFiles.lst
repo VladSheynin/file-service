@@ -1,0 +1,5 @@
+ru\otp\fileservice\controller\PdfController.class
+ru\otp\fileservice\service\FileStorageService.class
+ru\otp\fileservice\FileServiceApplication.class
+ru\otp\fileservice\service\MinioFileStorageService.class
+ru\otp\fileservice\service\PdfPageService.class
