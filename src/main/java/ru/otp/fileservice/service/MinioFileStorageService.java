@@ -1,93 +1,78 @@
 package ru.otp.fileservice.service;
 
 import io.minio.*;
-import io.minio.errors.MinioException;
+import io.minio.errors.*;
 import io.minio.messages.Item;
-import jakarta.annotation.PostConstruct;
-import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import ru.otp.fileservice.exception.PdfNotFoundException;
 import ru.otp.fileservice.exception.PdfProcessingException;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Slf4j
-@Component
-@Data
-@ConfigurationProperties(prefix = "app.storage.minio")
+@Service
 public class MinioFileStorageService implements FileStorageService {
 
-    private String url = "http://minio:9000";
-    private String accessKey = "minioadmin";
-    private String secretKey = "minioadmin";
-    private String bucket = "pdf-files";
-    private transient MinioClient minioClient;
+    private final MinioClient minioClient;
+    private final String bucket;
 
-    public MinioFileStorageService() {}
+    public MinioFileStorageService(
+            @Value("${minio.url:http://localhost:9000}") String url,
+            @Value("${minio.access-key:minioadmin}") String accessKey,
+            @Value("${minio.secret-key:minioadmin}") String secretKey,
+            @Value("${minio.bucket:pdf-files}") String bucket) {
 
-    // дополнительный конструктор для unit‑тестов
-    public MinioFileStorageService(String url, String accessKey, String secretKey, String bucket) {
-        this.url = url;
-        this.accessKey = accessKey;
-        this.secretKey = secretKey;
-        this.bucket = bucket;
-        init(); // руками инициализируем MinioClient и bucket
-    }
-
-    @PostConstruct
-    public void init() {
         this.minioClient = MinioClient.builder()
                 .endpoint(url)
                 .credentials(accessKey, secretKey)
                 .build();
+        this.bucket = bucket;
         initBucket();
-        log.info("MinioFileStorageService initialized: url={}, bucket={}", url, bucket);
     }
 
-    /**
-     * Инициализация MinIO bucket (создаёт, если не существует).
-     */
     private void initBucket() {
         try {
             if (!minioClient.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
                 minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
-                log.info("Created MinIO bucket: {}", bucket);
+                log.info("Created bucket: {}", bucket);
             }
         } catch (Exception e) {
-            throw new RuntimeException("MinIO bucket initialization failed", e);
+            throw new RuntimeException("MinIO bucket init failed", e);
         }
     }
 
     /**
-     * Сохранение MultipartFile в MinIO с префиксом даты.
+     * Сохранение MultipartFile в MinIO.
+     * Путь: subfolder/yyyy-MM-dd/safeId
      */
     @Override
     public String saveOriginalFile(MultipartFile file, String subfolder, String safeId) {
         String datePrefix = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-        String objectName = subfolder + "/" + datePrefix + "/" + safeId + ".pdf";
+        String objectName = subfolder + "/" + datePrefix + "/" + safeId;
 
-        log.info("Saving file: {} -> {}", safeId, objectName);
+        log.info("Saving file: id={} -> objectName={}", safeId, objectName);
 
         try (InputStream is = file.getInputStream()) {
-            minioClient.putObject(PutObjectArgs.builder()
-                    .bucket(bucket)
-                    .object(objectName)
-                    .stream(is, file.getSize(), -1)
-                    .contentType("application/pdf")
-                    .build());
-            log.debug("File saved successfully in date folder: {}", datePrefix);
+            minioClient.putObject(
+                    PutObjectArgs.builder()
+                            .bucket(bucket)
+                            .object(objectName)
+                            .stream(is, file.getSize(), -1)
+                            .contentType("application/pdf")
+                            .build()
+            );
+            log.debug("File saved successfully to {}", objectName);
         } catch (Exception e) {
-            log.error("MinIO save failed for fileId={}, object={}", safeId, objectName, e);
+            log.error("MinIO save failed for id={}, object={}", safeId, objectName, e);
             throw new PdfProcessingException("Failed to save file to MinIO: " + safeId, e);
         }
 
@@ -95,23 +80,29 @@ public class MinioFileStorageService implements FileStorageService {
     }
 
     /**
-     * Получение InputStream файла (пробует новый и старый пути).
+     * Получение InputStream файла.
+     * Пытаемся найти по сегодняшней дате, если не нашли — по старому пути без даты.
      */
     @Override
     public InputStream getFileAsStream(String fileId, String subfolder) {
         String datePrefix = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-        String newPath = subfolder + "/" + datePrefix + "/" + fileId + ".pdf";
+        String newPath = subfolder + "/" + datePrefix + "/" + fileId;
 
         try {
-            // Пробуем новый путь с датой
+            // сначала пробуем новый путь
             minioClient.statObject(StatObjectArgs.builder().bucket(bucket).object(newPath).build());
             log.debug("File found at new path: {}", newPath);
-            return minioClient.getObject(GetObjectArgs.builder().bucket(bucket).object(newPath).build());
+            return minioClient.getObject(
+                    GetObjectArgs.builder().bucket(bucket).object(newPath).build()
+            );
         } catch (MinioException e) {
-            String oldPath = subfolder + "/" + fileId + ".pdf";
+            // затем пробуем старый путь без даты
+            String oldPath = subfolder + "/" + fileId;
             log.debug("New path not found, trying old path: {}", oldPath);
             try {
-                return minioClient.getObject(GetObjectArgs.builder().bucket(bucket).object(oldPath).build());
+                return minioClient.getObject(
+                        GetObjectArgs.builder().bucket(bucket).object(oldPath).build()
+                );
             } catch (MinioException ex) {
                 log.error("File not found: newPath={}, oldPath={}", newPath, oldPath);
                 throw new PdfNotFoundException("File not found in MinIO: " + fileId);
@@ -124,7 +115,117 @@ public class MinioFileStorageService implements FileStorageService {
     }
 
     /**
-     * Получение InputStream по полному пути объекта.
+     * Сохранение байтового массива в MinIO.
+     */
+    @Override
+    public void saveFileFromBytes(byte[] fileBytes, String subfolder, String safeId) {
+        String datePrefix = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        String objectName = subfolder + "/" + datePrefix + "/" + safeId;
+
+        log.debug("Saving bytes to: {}", objectName);
+
+        try {
+            minioClient.putObject(
+                    PutObjectArgs.builder()
+                            .bucket(bucket)
+                            .object(objectName)
+                            .stream(new ByteArrayInputStream(fileBytes), fileBytes.length, -1)
+                            .contentType("application/pdf")
+                            .build()
+            );
+            log.debug("Bytes saved successfully: {}", objectName);
+        } catch (Exception e) {
+            log.error("MinIO bytes save failed for id={}", safeId, e);
+            throw new PdfProcessingException("Failed to save bytes to MinIO: " + safeId, e);
+        }
+    }
+
+    /**
+     * Поиск ID по фрагменту исходного имени (обёртка над findFilesByNamePart).
+     */
+    @Override
+    public Optional<String> findIdByOriginalFilename(String filenamePart) {
+        return findFilesByNamePart(filenamePart).stream().findFirst();
+    }
+
+    /**
+     * Поиск всех ID файлов по фрагменту имени (по последнему сегменту пути).
+     */
+    @Override
+    public List<String> findFilesByNamePart(String namePart) {
+        List<String> results = new ArrayList<>();
+        try {
+            Iterable<Result<Item>> items = minioClient.listObjects(
+                    ListObjectsArgs.builder()
+                            .bucket(bucket)
+                            .recursive(true)
+                            .build());
+            for (Result<Item> result : items) {
+                Item item = result.get();
+                String filename = item.objectName()
+                        .substring(item.objectName().lastIndexOf('/') + 1);
+                if (filename.toLowerCase().contains(namePart.toLowerCase())) {
+                    results.add(filename); // id = последний сегмент пути
+                }
+            }
+        } catch (Exception e) {
+            log.error("Search by name failed: {}", namePart, e);
+        }
+        return results;
+    }
+
+    /**
+     * Загрузка файла в байты.
+     */
+    @Override
+    public byte[] getFile(String fileId, String subfolder) {
+        try (InputStream is = getFileAsStream(fileId, subfolder)) {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            is.transferTo(buffer);
+            return buffer.toByteArray();
+        } catch (Exception e) {
+            throw new PdfProcessingException("Failed to read file bytes: " + fileId, e);
+        }
+    }
+
+    /**
+     * Список всех файлов в поддиректории.
+     */
+    @Override
+    public List<Map<String, Object>> listAllFiles(String subfolder) {
+        List<Map<String, Object>> files = new ArrayList<>();
+        try {
+            Iterable<Result<Item>> items = minioClient.listObjects(
+                    ListObjectsArgs.builder()
+                            .bucket(bucket)
+                            .prefix(subfolder + "/")
+                            .recursive(true)
+                            .build());
+            for (Result<Item> result : items) {
+                Item item = result.get();
+                Map<String, Object> fileInfo = new HashMap<>();
+                String id = extractFileId(item.objectName());
+                fileInfo.put("id", id);
+                fileInfo.put("objectName", item.objectName());
+                fileInfo.put("size", item.size());
+                files.add(fileInfo);
+            }
+        } catch (Exception e) {
+            log.error("Failed to list files in subfolder: {}", subfolder, e);
+        }
+        return files;
+    }
+
+    /**
+     * InputStreamResource для скачивания.
+     */
+    @Override
+    public InputStreamResource downloadFile(String fileId, String subfolder) {
+        return new InputStreamResource(getFileAsStream(fileId, subfolder));
+    }
+
+    /**
+     * InputStream по полному пути объекта.
      */
     @Override
     public InputStream getFileAsStreamByFullPath(String fullObjectPath) {
@@ -145,113 +246,7 @@ public class MinioFileStorageService implements FileStorageService {
     }
 
     /**
-     * Сохранение байтового массива в MinIO с префиксом даты.
-     */
-    @Override
-    public void saveFileFromBytes(byte[] fileBytes, String subfolder, String safeId) {
-        String datePrefix = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-        String objectName = subfolder + "/" + datePrefix + "/" + safeId + ".pdf";
-
-        log.debug("Saving bytes to: {}", objectName);
-
-        try {
-            minioClient.putObject(PutObjectArgs.builder()
-                    .stream(new ByteArrayInputStream(fileBytes), fileBytes.length, -1)
-                    .bucket(bucket)
-                    .object(objectName)
-                    .contentType("application/pdf")
-                    .build());
-            log.debug("Bytes saved successfully: {}", objectName);
-        } catch (Exception e) {
-            log.error("MinIO bytes save failed for safeId={}", safeId, e);
-            throw new PdfProcessingException("Failed to save bytes to MinIO: " + safeId, e);
-        }
-    }
-
-    /**
-     * Поиск ID файлов по фрагменту имени.
-     */
-    @Override
-    public Optional<String> findIdByOriginalFilename(String filenamePart) {
-        return findFilesByNamePart(filenamePart).stream().findFirst();
-    }
-
-    /**
-     * Поиск всех ID файлов по фрагменту имени.
-     */
-    @Override
-    public List<String> findFilesByNamePart(String namePart) {
-        List<String> results = new ArrayList<>();
-        try {
-            Iterable<Result<Item>> items = minioClient.listObjects(
-                    ListObjectsArgs.builder().bucket(bucket).prefix("pdfs/").recursive(true).build());
-            for (Result<Item> result : items) {
-                Item item = result.get();
-                if (item.objectName().toLowerCase().contains(namePart.toLowerCase()) &&
-                        item.objectName().endsWith(".pdf")) {
-                    String fileId = extractFileId(item.objectName());
-                    results.add(fileId);
-                }
-            }
-        } catch (Exception e) {
-            log.error("Search by name failed: {}", namePart, e);
-        }
-        return results;
-    }
-
-    /**
-     * Загрузка файла в байты.
-     */
-    @Override
-    public byte[] getFile(String fileId, String subfolder) {
-        try (InputStream is = getFileAsStream(fileId, subfolder)) {
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            is.transferTo(buffer);
-            return buffer.toByteArray();
-        } catch (IOException e) {
-            throw new PdfProcessingException("Failed to read file bytes: " + fileId, e);
-        }
-    }
-
-    /**
-     * Список всех PDF файлов в поддиректории.
-     */
-    @Override
-    public List<Map<String, Object>> listAllFiles(String subfolder) {
-        List<Map<String, Object>> files = new ArrayList<>();
-        try {
-            Iterable<Result<Item>> items = minioClient.listObjects(
-                    ListObjectsArgs.builder()
-                            .bucket(bucket)
-                            .prefix(subfolder + "/")
-                            .recursive(true)
-                            .build());
-            for (Result<Item> result : items) {
-                Item item = result.get();
-                if (item.objectName().endsWith(".pdf")) {
-                    Map<String, Object> fileInfo = new HashMap<>();
-                    fileInfo.put("id", extractFileId(item.objectName()));
-                    fileInfo.put("objectName", item.objectName());
-                    fileInfo.put("size", item.size());
-                    files.add(fileInfo);
-                }
-            }
-        } catch (Exception e) {
-            log.error("Failed to list files in subfolder: {}", subfolder, e);
-        }
-        return files;
-    }
-
-    /**
-     * InputStreamResource для скачивания файла.
-     */
-    @Override
-    public InputStreamResource downloadFile(String fileId, String subfolder) {
-        return new InputStreamResource(getFileAsStream(fileId, subfolder));
-    }
-
-    /**
-     * Поиск PDF файлов за конкретный день.
+     * Поиск файлов за конкретный день (по префиксу subfolder/yyyy-MM-dd/).
      */
     @Override
     public List<Map<String, Object>> findFilesByDay(String subfolder, String date) {
@@ -269,14 +264,15 @@ public class MinioFileStorageService implements FileStorageService {
                             .build());
             for (Result<Item> result : items) {
                 Item item = result.get();
-                if (item.objectName().endsWith(".pdf")) {
-                    Map<String, Object> fileInfo = new HashMap<>();
-                    fileInfo.put("id", extractFileId(item.objectName()));
-                    fileInfo.put("objectName", item.objectName());
-                    fileInfo.put("size", item.size());
-                    fileInfo.put("uploadDate", date);
-                    results.add(fileInfo);
-                }
+                String filename = item.objectName()
+                        .substring(item.objectName().lastIndexOf('/') + 1);
+
+                Map<String, Object> fileInfo = new HashMap<>();
+                fileInfo.put("id", filename);
+                fileInfo.put("objectName", item.objectName());
+                fileInfo.put("size", item.size());
+                fileInfo.put("uploadDate", date);
+                results.add(fileInfo);
             }
             log.info("Found {} files for date: {}", results.size(), date);
         } catch (Exception e) {
@@ -286,10 +282,9 @@ public class MinioFileStorageService implements FileStorageService {
     }
 
     /**
-     * Извлечение fileId из objectName.
+     * ID = последний сегмент пути.
      */
     private String extractFileId(String objectName) {
-        String filename = objectName.substring(objectName.lastIndexOf('/') + 1);
-        return filename.substring(0, filename.length() - 4);
+        return objectName.substring(objectName.lastIndexOf('/') + 1);
     }
 }
