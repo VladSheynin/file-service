@@ -1,4 +1,17 @@
+C:\Projects\file-service\src\main\java\OpenApiConfig.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\controller\PdfController.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\ErrorResponse.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\ExtractResponse.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\FileInfo.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\PageCountResponse.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\SearchByDayResponse.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\SearchByNameResponse.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\GlobalExceptionHandler.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\InvalidDateFormatException.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\InvalidFilenameException.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\InvalidPageRangeException.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\PdfNotFoundException.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\PdfProcessingException.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\FileServiceApplication.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FileStorageService.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\MinioFileStorageService.java

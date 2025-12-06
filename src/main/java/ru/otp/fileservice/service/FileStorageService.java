@@ -3,27 +3,59 @@ package ru.otp.fileservice.service;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 public interface FileStorageService {
-    String saveOriginalFile(MultipartFile file, String subfolder, String safeId) throws IOException;
 
-    // ✅ НОВЫЕ методы для PDFBox
-    InputStream getFileAsStream(String fileId, String subfolder) throws IOException;
-    void saveFileFromBytes(byte[] fileBytes, String subfolder, String safeId) throws IOException;
+    /**
+     * Сохранение MultipartFile в хранилище.
+     */
+    String saveOriginalFile(MultipartFile file, String subfolder, String safeId);
 
+    /**
+     * Получение InputStream файла.
+     */
+    java.io.InputStream getFileAsStream(String fileId, String subfolder);
+
+    /**
+     * Сохранение байтового массива в хранилище.
+     */
+    void saveFileFromBytes(byte[] fileBytes, String subfolder, String safeId);
+
+    /**
+     * Поиск ID по фрагменту имени файла.
+     */
     Optional<String> findIdByOriginalFilename(String filenamePart);
+
+    /**
+     * Поиск всех ID по фрагменту имени.
+     */
     List<String> findFilesByNamePart(String namePart);
-    byte[] getFile(String fileId, String subfolder) throws IOException;
 
-    // ✅ Методы для контроллера
+    /**
+     * Загрузка файла в байты.
+     */
+    byte[] getFile(String fileId, String subfolder);
+
+    /**
+     * Список всех файлов в поддиректории.
+     */
     List<Map<String, Object>> listAllFiles(String subfolder);
-    InputStreamResource downloadFile(String fileId, String subfolder) throws IOException;
 
-    InputStream getFileAsStreamByFullPath(String fullObjectPath) throws IOException;
+    /**
+     * InputStreamResource для скачивания.
+     */
+    InputStreamResource downloadFile(String fileId, String subfolder);
+
+    /**
+     * InputStream по полному пути.
+     */
+    java.io.InputStream getFileAsStreamByFullPath(String fullObjectPath);
+
+    /**
+     * Поиск файлов за день.
+     */
     List<Map<String, Object>> findFilesByDay(String subfolder, String date);
 }
