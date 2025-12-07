@@ -8,12 +8,15 @@ OpenApiConfig.class
 ru\otp\fileservice\exception\PdfNotFoundException.class
 ru\otp\fileservice\dto\ErrorResponse.class
 ru\otp\fileservice\controller\FileController.class
+ru\otp\fileservice\service\FileInfoMapper.class
 ru\otp\fileservice\exception\InvalidPageRangeException.class
 ru\otp\fileservice\dto\SearchByNameResponse.class
 ru\otp\fileservice\service\FilenameValidationService.class
 ru\otp\fileservice\dto\CompressionResult.class
 ru\otp\fileservice\dto\FileListResponse.class
 ru\otp\fileservice\dto\FileInfo.class
+ru\otp\fileservice\service\UuidFileIdGenerator.class
+ru\otp\fileservice\service\FileIdGenerator.class
 ru\otp\fileservice\exception\GlobalExceptionHandler.class
 ru\otp\fileservice\port\out\FileStoragePort.class
 ru\otp\fileservice\config\MinioConfig.class

@@ -251,9 +251,10 @@ public class MinioFileStorageService implements FileStorageService {
      * При ошибке доступа к MinIO кидает PdfProcessingException.
      */
     @Override
-    public List<StoredFileInfo> findFilesByDay(String subfolder, String date) {
+    public List<StoredFileInfo> findFilesByDay(String subfolder, LocalDate date) {
         List<StoredFileInfo> results = new ArrayList<>();
-        String datePrefix = subfolder + "/" + date + "/";
+        String dateStr = date.toString();
+        String datePrefix = subfolder + "/" + dateStr + "/";
 
         log.info("Searching files in prefix: {}", datePrefix);
 
@@ -264,24 +265,27 @@ public class MinioFileStorageService implements FileStorageService {
                             .prefix(datePrefix)
                             .recursive(false)
                             .build());
+
             for (Result<Item> result : items) {
                 Item item = result.get();
-                String filename = item.objectName()
-                        .substring(item.objectName().lastIndexOf('/') + 1);
+                String objectName = item.objectName();
+                String filename = objectName.substring(objectName.lastIndexOf('/') + 1);
 
                 results.add(new StoredFileInfo(
                         filename,
-                        item.objectName(),
+                        objectName,
                         item.size(),
-                        date
+                        dateStr
                 ));
             }
-            log.info("Found {} files for date: {}", results.size(), date);
-            return results;
+
+            log.info("Found {} files for date: {}", results.size(), dateStr);
         } catch (Exception e) {
-            log.error("Search by day failed for date: {}", date, e);
-            throw new PdfProcessingException("Failed to search files by day: " + date, e);
+            log.error("Search by day failed for date: {}", dateStr, e);
+            throw new PdfProcessingException("Failed to search files by day: " + dateStr, e);
         }
+
+        return results;
     }
 
     /**

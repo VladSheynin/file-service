@@ -17,6 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDate;
 import java.util.*;
 
 @Slf4j
@@ -85,7 +86,7 @@ public class PdfPageService {
      * Адаптирует StoredFileInfo -> Map для обратной совместимости.
      */
     public List<Map<String, Object>> findPdfFilesByDay(String subfolder, String date) {
-        List<StoredFileInfo> infos = storage.findFilesByDay(subfolder, date);
+        List<StoredFileInfo> infos = storage.findFilesByDay(subfolder, LocalDate.parse(date));
         List<Map<String, Object>> result = new ArrayList<>(infos.size());
 
         for (StoredFileInfo info : infos) {

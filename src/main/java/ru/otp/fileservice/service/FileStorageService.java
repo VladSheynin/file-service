@@ -4,6 +4,7 @@ import org.springframework.core.io.InputStreamResource;
 import org.springframework.web.multipart.MultipartFile;
 import ru.otp.fileservice.dto.StoredFileInfo;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,5 +30,5 @@ public interface FileStorageService {
     java.io.InputStream getFileAsStreamByFullPath(String fullObjectPath);
 
     // ✅ тоже DTO
-    List<StoredFileInfo> findFilesByDay(String subfolder, String date);
+    List<StoredFileInfo> findFilesByDay(String subfolder, LocalDate date);
 }

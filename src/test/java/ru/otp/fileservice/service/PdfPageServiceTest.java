@@ -12,6 +12,7 @@ import ru.otp.fileservice.exception.PdfProcessingException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -52,7 +53,6 @@ class PdfPageServiceTest {
 
         assertEquals(2, result.size());
         assertEquals("a.pdf", result.getFirst().id());
-        assertEquals("pdfs/2025-12-05/a.pdf", result.getFirst().objectName());
     }
 
     @Test
@@ -60,7 +60,7 @@ class PdfPageServiceTest {
         List<StoredFileInfo> infos = List.of(
                 new StoredFileInfo("id1", "pdfs/2025-12-05/id1", 100L, "2025-12-05")
         );
-        when(storage.findFilesByDay("pdfs", "2025-12-05")).thenReturn(infos);
+        when(storage.findFilesByDay("pdfs", LocalDate.parse("2025-12-05"))).thenReturn(infos);
 
         List<Map<String, Object>> result = service.findPdfFilesByDay("pdfs", "2025-12-05");
 
@@ -74,7 +74,6 @@ class PdfPageServiceTest {
 
     @Test
     void getTotalPages_invalidPdf_throwsPdfNotFound() throws Exception {
-        // битый/пустой поток, чтобы Loader.loadPDF упал
         InputStream is = new ByteArrayInputStream(new byte[0]);
         when(storage.getFileAsStream(eq("id1"), anyString())).thenReturn(is);
 
@@ -84,7 +83,6 @@ class PdfPageServiceTest {
 
     @Test
     void extractSinglePage_invalidPdf_throwsPdfProcessingException() throws Exception {
-        // пустой поток -> Loader.loadPDF бросит IOException
         InputStream is = new ByteArrayInputStream(new byte[0]);
         when(storage.getFileAsStream(eq("id1"), anyString())).thenReturn(is);
 

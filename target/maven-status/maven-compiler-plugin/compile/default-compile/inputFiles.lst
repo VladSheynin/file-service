@@ -23,9 +23,12 @@ C:\Projects\file-service\src\main\java\ru\otp\fileservice\FileServiceApplication
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\port\out\FileStoragePort.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\port\out\PdfPagePort.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\DatedPrefixKeyStrategy.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FileIdGenerator.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FileInfoMapper.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FilenameValidationService.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FileStorageService.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\MinioFileStorageService.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\ObjectKeyStrategy.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\PdfGrayscaleCompressionService.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\PdfPageService.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\UuidFileIdGenerator.java

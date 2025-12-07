@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import ru.otp.fileservice.dto.ErrorResponse;
 
 @Slf4j
@@ -86,5 +87,35 @@ public class GlobalExceptionHandler {
         log.warn("Invalid filename: {}", ex.getMessage());
         return ResponseEntity.badRequest()
                 .body(ErrorResponse.of("INVALID_FILENAME", ex.getMessage(), request.getRequestURI()));
+    }
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleMethodArgumentTypeMismatch(
+            MethodArgumentTypeMismatchException ex,
+            HttpServletRequest request
+    ) {
+        // Специальный случай: параметр date, тип LocalDate
+        if (ex.getRequiredType() != null
+                && ex.getRequiredType().equals(java.time.LocalDate.class)
+                && "date".equals(ex.getName())) {
+
+            log.warn("Invalid date format in request param 'date': {}", ex.getValue());
+
+            ErrorResponse body = ErrorResponse.of(
+                    "INVALID_DATE_FORMAT",
+                    "Parameter 'date' must be in format YYYY-MM-DD",
+                    request.getRequestURI()
+            );
+            return ResponseEntity.badRequest().body(body);
+        }
+
+        // Остальные type mismatch — общий ответ
+        log.warn("Type mismatch for parameter '{}': {}", ex.getName(), ex.getMessage());
+
+        ErrorResponse body = ErrorResponse.of(
+                "TYPE_MISMATCH",
+                "Invalid parameter: " + ex.getName(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.badRequest().body(body);
     }
 }

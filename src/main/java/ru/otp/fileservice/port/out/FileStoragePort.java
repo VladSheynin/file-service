@@ -3,7 +3,9 @@ package ru.otp.fileservice.port.out;
 import org.springframework.core.io.InputStreamResource;
 import ru.otp.fileservice.dto.StoredFileInfo;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 public interface FileStoragePort {
     String saveOriginalFile(org.springframework.web.multipart.MultipartFile file,
@@ -13,7 +15,9 @@ public interface FileStoragePort {
 
     List<StoredFileInfo> listAllFiles(String subfolder);
 
-    List<String> findFilesByNamePart(String namePart);
+    List<StoredFileInfo> findFilesByNamePart(String namePart);
 
-    List<StoredFileInfo> findFilesByDay(String subfolder, String date);
+    List<StoredFileInfo> findFilesByDay(String subfolder, LocalDate date);
+
+    Optional<String> findIdByOriginalFilename(String filenamePart);
 }
