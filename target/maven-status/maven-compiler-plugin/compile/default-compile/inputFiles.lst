@@ -17,6 +17,7 @@ C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\GlobalExcept
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\InvalidDateFormatException.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\InvalidFilenameException.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\InvalidPageRangeException.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\InvalidParameterException.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\PdfNotFoundException.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\PdfProcessingException.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\FileServiceApplication.java

@@ -12,11 +12,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import ru.otp.fileservice.dto.ErrorResponse;
+import ru.otp.fileservice.dto.ExtractResponse;
+import ru.otp.fileservice.dto.PageCountResponse;
 import ru.otp.fileservice.exception.InvalidPageRangeException;
 import ru.otp.fileservice.service.PdfPageService;
-
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/pdf")
@@ -33,10 +32,11 @@ public class PdfController {
     @GetMapping("/{id}/pages/count")
     @Operation(summary = "Получить количество страниц PDF")
     @ApiResponse(responseCode = "200", description = "Количество страниц возвращено",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public ResponseEntity<Map<String, Integer>> getPageCount(@PathVariable String id) {
+            content = @Content(schema = @Schema(implementation = PageCountResponse.class)))
+    public ResponseEntity<PageCountResponse> getPageCount(@PathVariable String id) {
+        log.info("Getting page count for pdf id={}", id);
         int totalPages = pdfPageService.getTotalPages(id);
-        return ResponseEntity.ok(Map.of("totalPages", totalPages));
+        return ResponseEntity.ok(new PageCountResponse(totalPages));
     }
 
     /**
@@ -45,8 +45,8 @@ public class PdfController {
     @PostMapping("/{id}/pages/single/{page}")
     @Operation(summary = "Извлечь одну страницу в отдельный PDF")
     @ApiResponse(responseCode = "200", description = "Страница успешно извлечена",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public ResponseEntity<Map<String, String>> extractSinglePage(
+            content = @Content(schema = @Schema(implementation = ExtractResponse.class)))
+    public ResponseEntity<ExtractResponse> extractSinglePage(
             @PathVariable String id,
             @PathVariable int page) {
 
@@ -54,8 +54,9 @@ public class PdfController {
             throw new InvalidPageRangeException("page must be >= 1");
         }
 
+        log.info("Extracting single page {} from pdf id={}", page, id);
         String extractedId = pdfPageService.extractSinglePage(id, page);
-        return ResponseEntity.ok(Map.of("extractedId", extractedId));
+        return ResponseEntity.ok(new ExtractResponse(extractedId));
     }
 
     /**
@@ -64,8 +65,8 @@ public class PdfController {
     @PostMapping("/{id}/pages/{start}/{end}")
     @Operation(summary = "Извлечь диапазон страниц в отдельный PDF")
     @ApiResponse(responseCode = "200", description = "Диапазон страниц успешно извлечён",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public ResponseEntity<Map<String, String>> extractPagesRange(
+            content = @Content(schema = @Schema(implementation = ExtractResponse.class)))
+    public ResponseEntity<ExtractResponse> extractPagesRange(
             @PathVariable String id,
             @PathVariable int start,
             @PathVariable int end) {
@@ -74,8 +75,9 @@ public class PdfController {
             throw new InvalidPageRangeException("start must be >= 1 and end >= start");
         }
 
+        log.info("Extracting pages {}-{} from pdf id={}", start, end, id);
         String extractedId = pdfPageService.extractPages(id, start, end);
-        return ResponseEntity.ok(Map.of("extractedId", extractedId));
+        return ResponseEntity.ok(new ExtractResponse(extractedId));
     }
 
     /**
@@ -92,7 +94,7 @@ public class PdfController {
             throw new InvalidPageRangeException("page must be >= 1");
         }
 
-        log.info("Direct extract page {} from file {}", page, id);
+        log.info("Direct extract page {} from pdf id={}", page, id);
         InputStreamResource resource = pdfPageService.extractSinglePageDirect(id, page);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"page_" + page + ".pdf\"")
@@ -115,6 +117,7 @@ public class PdfController {
             throw new InvalidPageRangeException("start must be >= 1 and end >= start");
         }
 
+        log.info("Direct extract pages {}-{} from pdf id={}", start, end, id);
         InputStreamResource resource = pdfPageService.extractPagesDirect(id, start, end);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,

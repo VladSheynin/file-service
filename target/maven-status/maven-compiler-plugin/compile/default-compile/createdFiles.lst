@@ -11,6 +11,7 @@ ru\otp\fileservice\controller\FileController.class
 ru\otp\fileservice\service\FileInfoMapper.class
 ru\otp\fileservice\exception\InvalidPageRangeException.class
 ru\otp\fileservice\dto\SearchByNameResponse.class
+ru\otp\fileservice\exception\InvalidParameterException.class
 ru\otp\fileservice\service\FilenameValidationService.class
 ru\otp\fileservice\dto\CompressionResult.class
 ru\otp\fileservice\dto\FileListResponse.class
