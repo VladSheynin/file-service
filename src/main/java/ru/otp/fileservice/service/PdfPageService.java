@@ -76,7 +76,7 @@ public class PdfPageService {
     /**
      * Поиск PDF-файлов по фрагменту имени.
      */
-    public List<String> searchByFilename(String filenamePart) {
+    public List<StoredFileInfo> searchByFilename(String filenamePart) {
         return storage.findFilesByNamePart(filenamePart);
     }
 

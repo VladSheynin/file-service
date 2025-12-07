@@ -5,5 +5,5 @@ import java.util.List;
 public record SearchByNameResponse(
         String search,
         int found,
-        List<String> ids
+        List<FileInfo> files
 ) {}

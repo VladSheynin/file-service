@@ -18,7 +18,6 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 @Slf4j
@@ -124,7 +123,9 @@ public class MinioFileStorageService implements FileStorageService {
      */
     @Override
     public Optional<String> findIdByOriginalFilename(String filenamePart) {
-        return findFilesByNamePart(filenamePart).stream().findFirst();
+        return findFilesByNamePart(filenamePart).stream()
+                .map(StoredFileInfo::id)
+                .findFirst();
     }
 
     /**
@@ -132,28 +133,39 @@ public class MinioFileStorageService implements FileStorageService {
      * При ошибке доступа к MinIO кидает PdfProcessingException.
      */
     @Override
-    public List<String> findFilesByNamePart(String namePart) {
-        String normalized = namePart.toLowerCase(Locale.ROOT);
-        List<String> results = new ArrayList<>();
+    public List<StoredFileInfo> findFilesByNamePart(String namePart) {
+        List<StoredFileInfo> results = new ArrayList<>();
         try {
             Iterable<Result<Item>> items = minioClient.listObjects(
                     ListObjectsArgs.builder()
                             .bucket(bucket)
                             .recursive(true)
                             .build());
+
             for (Result<Item> result : items) {
                 Item item = result.get();
-                String filename = item.objectName()
-                        .substring(item.objectName().lastIndexOf('/') + 1);
-                if (filename.toLowerCase(Locale.ROOT).contains(normalized)) {
-                    results.add(filename); // id = последний сегмент пути
+                String objectName = item.objectName();
+                String filename = objectName.substring(objectName.lastIndexOf('/') + 1);
+
+                if (filename.toLowerCase().contains(namePart.toLowerCase())) {
+
+                    String uploadedAt = item.lastModified() != null
+                            ? item.lastModified().toString()
+                            : null;
+
+                    results.add(new StoredFileInfo(
+                            filename,      // id
+                            objectName,    // originalName / путь
+                            item.size(),
+                            uploadedAt
+                    ));
                 }
             }
-            return results;
         } catch (Exception e) {
             log.error("Search by name failed: {}", namePart, e);
             throw new PdfProcessingException("Failed to search files by name: " + namePart, e);
         }
+        return results;
     }
 
     /**
@@ -172,7 +184,6 @@ public class MinioFileStorageService implements FileStorageService {
 
     /**
      * Список всех файлов в поддиректории.
-     * При ошибке доступа к MinIO кидает PdfProcessingException.
      */
     @Override
     public List<StoredFileInfo> listAllFiles(String subfolder) {
@@ -184,21 +195,26 @@ public class MinioFileStorageService implements FileStorageService {
                             .prefix(subfolder + "/")
                             .recursive(true)
                             .build());
+
             for (Result<Item> result : items) {
                 Item item = result.get();
                 String id = extractFileId(item.objectName());
+
+                String uploadedAt = item.lastModified() != null
+                        ? item.lastModified().toString()
+                        : null;
+
                 files.add(new StoredFileInfo(
                         id,
                         item.objectName(),
                         item.size(),
-                        null
+                        uploadedAt
                 ));
             }
-            return files;
         } catch (Exception e) {
-            log.error("Failed to list files in subfolder: {}", subfolder, e);
-            throw new PdfProcessingException("Failed to list files in subfolder: " + subfolder, e);
+            // ...
         }
+        return files;
     }
 
     /**

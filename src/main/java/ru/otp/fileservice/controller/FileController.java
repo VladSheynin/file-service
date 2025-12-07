@@ -14,13 +14,21 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import ru.otp.fileservice.dto.FileInfo;
+import ru.otp.fileservice.dto.SearchByDayResponse;
+import ru.otp.fileservice.dto.SearchByNameResponse;
 import ru.otp.fileservice.dto.StoredFileInfo;
+import ru.otp.fileservice.dto.UploadResponse;
+import ru.otp.fileservice.exception.InvalidDateFormatException;
 import ru.otp.fileservice.exception.InvalidFilenameException;
 import ru.otp.fileservice.service.FileStorageService;
 import ru.otp.fileservice.service.FilenameValidationService;
 
 import java.time.LocalDate;
-import java.util.*;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/files")
@@ -42,8 +50,8 @@ public class FileController {
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Загрузить файл в хранилище")
     @ApiResponse(responseCode = "200", description = "Файл успешно загружен",
-            content = @Content(schema = @Schema(implementation = Map.class)))
-    public ResponseEntity<Map<String, Object>> uploadFile(
+            content = @Content(schema = @Schema(implementation = UploadResponse.class)))
+    public ResponseEntity<UploadResponse> uploadFile(
             @Parameter(description = "Файл для загрузки")
             @RequestParam("file") MultipartFile file,
             @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder) {
@@ -52,23 +60,25 @@ public class FileController {
             throw new InvalidFilenameException("File must not be empty");
         }
 
-        String originalFilename = Objects.requireNonNull(file.getOriginalFilename(), "Filename required");
+        String originalFilename = Objects.requireNonNull(
+                file.getOriginalFilename(), "Filename required");
 
         filenameValidationService.validate(originalFilename);
 
         String id = generateIdWithOriginalName(originalFilename);
-
         storage.saveOriginalFile(file, subfolder, id);
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("id", id);
-        result.put("filename", originalFilename);
-        result.put("size", file.getSize());
-        result.put("subfolder", subfolder);
+        UploadResponse response = new UploadResponse(
+                id,
+                originalFilename,
+                file.getSize(),
+                subfolder
+        );
 
         log.info("File uploaded to storage: '{}' -> id='{}' (subfolder={})",
                 originalFilename, id, subfolder);
-        return ResponseEntity.ok(result);
+
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}/download")
@@ -90,41 +100,34 @@ public class FileController {
     @GetMapping
     @Operation(summary = "Получить список всех файлов")
     @ApiResponse(responseCode = "200", description = "Список файлов успешно получен",
-            content = @Content(schema = @Schema(implementation = List.class)))
-    public ResponseEntity<List<Map<String, Object>>> listFiles(
+            content = @Content(schema = @Schema(implementation = FileInfo.class)))
+    public ResponseEntity<List<FileInfo>> listFiles(
             @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder) {
 
         log.info("Listing all files in subfolder={}", subfolder);
-        List<StoredFileInfo> files = storage.listAllFiles(subfolder);
+        List<StoredFileInfo> storedFiles = storage.listAllFiles(subfolder);
 
-        // Адаптируем StoredFileInfo -> Map для внешнего API
-        List<Map<String, Object>> result = new ArrayList<>(files.size());
-        for (StoredFileInfo info : files) {
-            Map<String, Object> map = new HashMap<>();
-            map.put("id", info.id());
-            map.put("objectName", info.objectName());
-            map.put("size", info.size());
-            map.put("uploadDate", info.uploadDate());
-            result.add(map);
-        }
+        List<FileInfo> files = storedFiles.stream()
+                .map(this::mapToFileInfo)
+                .toList();
 
-        return ResponseEntity.ok(result);
+        return ResponseEntity.ok(files);
     }
 
     @GetMapping("/search/name")
     @Operation(summary = "Найти файлы по части имени")
-    @ApiResponse(responseCode = "200", description = "Список ID по маске имени",
-            content = @Content(schema = @Schema(implementation = Map.class)))
-    public ResponseEntity<Map<String, Object>> searchByName(
+    public ResponseEntity<SearchByNameResponse> searchByName(
             @RequestParam String namePart) {
 
         log.info("Search raw files by name fragment={}", namePart);
-        List<String> ids = storage.findFilesByNamePart(namePart);
+        List<StoredFileInfo> stored = storage.findFilesByNamePart(namePart);
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("search", namePart);
-        response.put("found", ids.size());
-        response.put("ids", ids);
+        List<FileInfo> files = stored.stream()
+                .map(this::mapToFileInfo)
+                .toList();
+
+        SearchByNameResponse response =
+                new SearchByNameResponse(namePart, files.size(), files);
 
         return ResponseEntity.ok(response);
     }
@@ -132,37 +135,36 @@ public class FileController {
     @GetMapping("/search/day")
     @Operation(summary = "Найти файлы по дате (по префиксу yyyy-MM-dd в пути)")
     @ApiResponse(responseCode = "200", description = "Список файлов за указанную дату",
-            content = @Content(schema = @Schema(implementation = Map.class)))
-    public ResponseEntity<Map<String, Object>> searchByDay(
+            content = @Content(schema = @Schema(implementation = SearchByDayResponse.class)))
+    public ResponseEntity<SearchByDayResponse> searchByDay(
             @RequestParam String date,
             @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder) {
 
         try {
             LocalDate.parse(date);
-        } catch (java.time.format.DateTimeParseException e) {
-            throw new ru.otp.fileservice.exception.InvalidDateFormatException(
-                    "Date must be in format YYYY-MM-DD");
+        } catch (DateTimeParseException e) {
+            throw new InvalidDateFormatException("Date must be in format YYYY-MM-DD");
         }
 
         log.info("Search raw files by date={} in subfolder={}", date, subfolder);
-        List<StoredFileInfo> files = storage.findFilesByDay(subfolder, date);
+        List<StoredFileInfo> storedFiles = storage.findFilesByDay(subfolder, date);
 
-        // Адаптируем StoredFileInfo -> Map для внешнего API
-        List<Map<String, Object>> result = new ArrayList<>(files.size());
-        for (StoredFileInfo info : files) {
-            Map<String, Object> map = new HashMap<>();
-            map.put("id", info.id());
-            map.put("objectName", info.objectName());
-            map.put("size", info.size());
-            map.put("uploadDate", info.uploadDate());
-            result.add(map);
-        }
+        List<FileInfo> files = storedFiles.stream()
+                .map(this::mapToFileInfo)
+                .toList();
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("date", date);
-        response.put("found", result.size());
-        response.put("files", result);
+        SearchByDayResponse response =
+                new SearchByDayResponse(date, files.size(), files);
 
         return ResponseEntity.ok(response);
+    }
+
+    private FileInfo mapToFileInfo(StoredFileInfo info) {
+        return new FileInfo(
+                info.id(),
+                info.objectName(),
+                info.size(),
+                info.uploadDate()
+        );
     }
 }

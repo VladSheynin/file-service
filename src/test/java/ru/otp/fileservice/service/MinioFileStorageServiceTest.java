@@ -172,8 +172,11 @@ class MinioFileStorageServiceTest {
 
         Item item1 = mock(Item.class);
         when(item1.objectName()).thenReturn("pdfs/2025-12-05/report-1.pdf");
+        when(item1.size()).thenReturn(10L);
+
         Item item2 = mock(Item.class);
         when(item2.objectName()).thenReturn("pdfs/2025-12-05/other.pdf");
+
 
         Iterable<Result<Item>> items = List.of(
                 new Result<>(item1),
@@ -183,11 +186,14 @@ class MinioFileStorageServiceTest {
         when(minioClient.listObjects(any(ListObjectsArgs.class)))
                 .thenReturn(items);
 
-        List<String> result = service.findFilesByNamePart(namePart);
+        List<StoredFileInfo> result = service.findFilesByNamePart(namePart);
 
         assertEquals(1, result.size());
-        assertTrue(result.getFirst().contains("report-1.pdf"));
+        StoredFileInfo info = result.getFirst();
+        assertEquals("report-1.pdf", info.id());
+        assertEquals("pdfs/2025-12-05/report-1.pdf", info.objectName());
     }
+
 
     @Test
     void listAllFiles_buildsStoredFileInfoList() throws Exception {

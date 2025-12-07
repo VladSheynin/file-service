@@ -32,12 +32,27 @@ class PdfPageServiceTest {
 
     @Test
     void searchByFilename_delegatesToStorage() {
-        List<String> expected = List.of("a.pdf", "b.pdf");
-        when(storage.findFilesByNamePart("test")).thenReturn(expected);
+        StoredFileInfo info1 = new StoredFileInfo(
+                "a.pdf",
+                "pdfs/2025-12-05/a.pdf",
+                100L,
+                "2025-12-05T10:00:00Z"
+        );
+        StoredFileInfo info2 = new StoredFileInfo(
+                "b.pdf",
+                "pdfs/2025-12-05/b.pdf",
+                200L,
+                "2025-12-05T11:00:00Z"
+        );
 
-        List<String> result = service.searchByFilename("test");
+        when(storage.findFilesByNamePart("test"))
+                .thenReturn(List.of(info1, info2));
 
-        assertEquals(expected, result);
+        List<StoredFileInfo> result = service.searchByFilename("test");
+
+        assertEquals(2, result.size());
+        assertEquals("a.pdf", result.getFirst().id());
+        assertEquals("pdfs/2025-12-05/a.pdf", result.getFirst().objectName());
     }
 
     @Test
@@ -50,7 +65,7 @@ class PdfPageServiceTest {
         List<Map<String, Object>> result = service.findPdfFilesByDay("pdfs", "2025-12-05");
 
         assertEquals(1, result.size());
-        Map<String, Object> m = result.get(0);
+        Map<String, Object> m = result.getFirst();
         assertEquals("id1", m.get("id"));
         assertEquals("pdfs/2025-12-05/id1", m.get("objectName"));
         assertEquals(100L, m.get("size"));
@@ -68,22 +83,17 @@ class PdfPageServiceTest {
     }
 
     @Test
-    void extractSinglePage_invalidPage_throwsInvalidPageRange() throws Exception {
+    void extractSinglePage_invalidPdf_throwsPdfProcessingException() throws Exception {
         // пустой поток -> Loader.loadPDF бросит IOException
         InputStream is = new ByteArrayInputStream(new byte[0]);
         when(storage.getFileAsStream(eq("id1"), anyString())).thenReturn(is);
 
-        // PdfPageService ловит IOException и оборачивает в PdfProcessingException,
-        // но validatePageNumber вызывается после успешной загрузки PDF.
-        // Поэтому для InvalidPageRangeException нужен валидный PDF.
-
-        // Здесь проще проверить именно PdfProcessingException для битого файла:
         assertThrows(PdfProcessingException.class,
                 () -> service.extractSinglePage("id1", 5));
     }
 
     @Test
-    void extractPages_invalidRange_throwsPdfProcessingForBrokenPdf() throws Exception {
+    void extractPages_invalidPdf_throwsPdfProcessingException() throws Exception {
         InputStream is = new ByteArrayInputStream(new byte[0]);
         when(storage.getFileAsStream(eq("id1"), anyString())).thenReturn(is);
 
