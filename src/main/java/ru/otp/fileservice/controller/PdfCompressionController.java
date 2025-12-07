@@ -12,9 +12,13 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import ru.otp.fileservice.exception.InvalidFilenameException;
+import ru.otp.fileservice.exception.InvalidParameterException;
 import ru.otp.fileservice.exception.PdfProcessingException;
 import ru.otp.fileservice.service.PdfGrayscaleCompressionService;
 
@@ -47,7 +51,7 @@ public class PdfCompressionController {
         }
 
         if (dpi < 50 || dpi > 300) {
-            throw new IllegalArgumentException("DPI must be between 50 and 300");
+            throw new InvalidParameterException("DPI must be between 50 and 300");
         }
 
         String originalFilename = Objects.requireNonNull(file.getOriginalFilename(), "Filename required");

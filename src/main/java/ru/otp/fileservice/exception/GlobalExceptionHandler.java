@@ -19,7 +19,7 @@ public class GlobalExceptionHandler {
             PdfNotFoundException ex,
             HttpServletRequest request
     ) {
-        log.info("PDF not found: {}", ex.getMessage());
+        log.warn("PDF not found: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ErrorResponse.of("PDF_NOT_FOUND", ex.getMessage(), request.getRequestURI()));
     }
@@ -88,6 +88,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest()
                 .body(ErrorResponse.of("INVALID_FILENAME", ex.getMessage(), request.getRequestURI()));
     }
+
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleMethodArgumentTypeMismatch(
             MethodArgumentTypeMismatchException ex,
@@ -117,5 +118,19 @@ public class GlobalExceptionHandler {
                 request.getRequestURI()
         );
         return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(InvalidParameterException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidParameter(
+            InvalidParameterException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Invalid parameter: {}", ex.getMessage());
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(
+                        "INVALID_PARAMETER",
+                        ex.getMessage(),
+                        request.getRequestURI()
+                ));
     }
 }
