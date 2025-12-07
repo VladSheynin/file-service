@@ -7,6 +7,8 @@ import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import ru.otp.fileservice.dto.StoredFileInfo;
 import ru.otp.fileservice.exception.InvalidPageRangeException;
 import ru.otp.fileservice.exception.PdfNotFoundException;
 import ru.otp.fileservice.exception.PdfProcessingException;
@@ -15,7 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.List;
+import java.util.*;
 
 @Slf4j
 @Service
@@ -23,7 +25,53 @@ import java.util.List;
 public class PdfPageService {
 
     private final FileStorageService storage;
+    private final FilenameValidationService filenameValidationService;
+
     private static final String PDF_SUB = "pdfs";
+
+    /**
+     * Генерация безопасного ID на основе имени файла + UUID.
+     */
+    private String generateSafeId(String originalFilename) {
+        String safeName = filenameValidationService.sanitize(originalFilename);
+        String uuid = UUID.randomUUID().toString().substring(0, 8);
+        return safeName + "--" + uuid;
+    }
+
+    /**
+     * Загрузка PDF-файла и возврат только ID.
+     */
+    public String uploadAndSaveId(MultipartFile file) {
+        String originalFilename = Objects.requireNonNull(file.getOriginalFilename(), "Filename required");
+        filenameValidationService.validate(originalFilename);
+
+        String safeId = generateSafeId(originalFilename);
+        storage.saveOriginalFile(file, PDF_SUB, safeId);
+
+        log.info("File uploaded: '{}' -> ID: {}", originalFilename, safeId);
+        return safeId;
+    }
+
+    /**
+     * Загрузка PDF-файла с возвратом полной информации включая количество страниц.
+     */
+    public Map<String, Object> uploadAndGetPages(MultipartFile file) {
+        String originalFilename = Objects.requireNonNull(file.getOriginalFilename(), "Filename required");
+        filenameValidationService.validate(originalFilename);
+
+        String safeId = generateSafeId(originalFilename);
+        storage.saveOriginalFile(file, PDF_SUB, safeId);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", safeId);
+        result.put("filename", originalFilename);
+        result.put("searchableName", safeId);
+        result.put("size", file.getSize());
+        result.put("totalPages", getTotalPages(safeId));
+
+        log.info("File uploaded: '{}' -> ID: {} ({} pages)", originalFilename, safeId, result.get("totalPages"));
+        return result;
+    }
 
     /**
      * Поиск PDF-файлов по фрагменту имени.
@@ -33,10 +81,22 @@ public class PdfPageService {
     }
 
     /**
-     * Поиск PDF-файлов за указанную дату (обёртка над storage).
+     * Поиск PDF-файлов за указанную дату.
+     * Адаптирует StoredFileInfo -> Map для обратной совместимости.
      */
-    public List<java.util.Map<String, Object>> findPdfFilesByDay(String subfolder, String date) {
-        return storage.findFilesByDay(subfolder, date);
+    public List<Map<String, Object>> findPdfFilesByDay(String subfolder, String date) {
+        List<StoredFileInfo> infos = storage.findFilesByDay(subfolder, date);
+        List<Map<String, Object>> result = new ArrayList<>(infos.size());
+
+        for (StoredFileInfo info : infos) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", info.id());
+            map.put("objectName", info.objectName());
+            map.put("size", info.size());
+            map.put("uploadDate", info.uploadDate());
+            result.add(map);
+        }
+        return result;
     }
 
     /**
@@ -68,7 +128,7 @@ public class PdfPageService {
 
             outputDoc.addPage(document.getPage(page - 1));
 
-            String newId = id + "_page_" + page;
+            String newId = generateSafeId(id + "_page_" + page);
             try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                 outputDoc.save(baos);
                 storage.saveFileFromBytes(baos.toByteArray(), PDF_SUB, newId);
@@ -97,7 +157,7 @@ public class PdfPageService {
                 outputDoc.addPage(document.getPage(i));
             }
 
-            String newId = id + "_pages_" + start + "_" + end;
+            String newId = generateSafeId(id + "_pages_" + start + "_" + end);
             try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                 outputDoc.save(baos);
                 storage.saveFileFromBytes(baos.toByteArray(), PDF_SUB, newId);

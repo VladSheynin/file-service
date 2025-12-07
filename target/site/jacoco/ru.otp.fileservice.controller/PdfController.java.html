@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ru"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">file-service</a> &gt; <a href="index.source.html" class="el_package">ru.otp.fileservice.controller</a> &gt; <span class="el_source">PdfController.java</span></div><h1>PdfController.java</h1><pre class="source lang-java linenums">package ru.otp.fileservice.controller;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import ru.otp.fileservice.dto.ErrorResponse;
+import ru.otp.fileservice.exception.InvalidPageRangeException;
+import ru.otp.fileservice.service.PdfPageService;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/pdf&quot;)
+<span class="nc" id="L23">@Slf4j</span>
+@RequiredArgsConstructor
+@Tag(name = &quot;PDF&quot;, description = &quot;Операции с PDF-файлами&quot;)
+public class PdfController {
+
+    private final PdfPageService pdfPageService;
+
+    /**
+     * Возвращает количество страниц в указанном PDF-файле.
+     */
+    @GetMapping(&quot;/{id}/pages/count&quot;)
+    @Operation(summary = &quot;Получить количество страниц PDF&quot;)
+    @ApiResponse(responseCode = &quot;200&quot;, description = &quot;Количество страниц возвращено&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public ResponseEntity&lt;Map&lt;String, Integer&gt;&gt; getPageCount(@PathVariable String id) {
+<span class="nc" id="L38">        int totalPages = pdfPageService.getTotalPages(id);</span>
+<span class="nc" id="L39">        return ResponseEntity.ok(Map.of(&quot;totalPages&quot;, totalPages));</span>
+    }
+
+    /**
+     * Извлечение одной страницы в отдельный PDF-файл.
+     */
+    @PostMapping(&quot;/{id}/pages/single/{page}&quot;)
+    @Operation(summary = &quot;Извлечь одну страницу в отдельный PDF&quot;)
+    @ApiResponse(responseCode = &quot;200&quot;, description = &quot;Страница успешно извлечена&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public ResponseEntity&lt;Map&lt;String, String&gt;&gt; extractSinglePage(
+            @PathVariable String id,
+            @PathVariable int page) {
+
+<span class="nc bnc" id="L53" title="All 2 branches missed.">        if (page &lt; 1) {</span>
+<span class="nc" id="L54">            throw new InvalidPageRangeException(&quot;page must be &gt;= 1&quot;);</span>
+        }
+
+<span class="nc" id="L57">        String extractedId = pdfPageService.extractSinglePage(id, page);</span>
+<span class="nc" id="L58">        return ResponseEntity.ok(Map.of(&quot;extractedId&quot;, extractedId));</span>
+    }
+
+    /**
+     * Извлечение диапазона страниц в отдельный PDF-файл.
+     */
+    @PostMapping(&quot;/{id}/pages/{start}/{end}&quot;)
+    @Operation(summary = &quot;Извлечь диапазон страниц в отдельный PDF&quot;)
+    @ApiResponse(responseCode = &quot;200&quot;, description = &quot;Диапазон страниц успешно извлечён&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public ResponseEntity&lt;Map&lt;String, String&gt;&gt; extractPagesRange(
+            @PathVariable String id,
+            @PathVariable int start,
+            @PathVariable int end) {
+
+<span class="nc bnc" id="L73" title="All 4 branches missed.">        if (start &lt; 1 || end &lt; start) {</span>
+<span class="nc" id="L74">            throw new InvalidPageRangeException(&quot;start must be &gt;= 1 and end &gt;= start&quot;);</span>
+        }
+
+<span class="nc" id="L77">        String extractedId = pdfPageService.extractPages(id, start, end);</span>
+<span class="nc" id="L78">        return ResponseEntity.ok(Map.of(&quot;extractedId&quot;, extractedId));</span>
+    }
+
+    /**
+     * Прямой вывод одной страницы PDF в поток (inline).
+     */
+    @GetMapping(&quot;/{id}/pages/single/{page}/direct&quot;)
+    @Operation(summary = &quot;Отдать одну страницу PDF напрямую в поток&quot;)
+    @ApiResponse(responseCode = &quot;200&quot;, description = &quot;Страница отдана в виде PDF&quot;)
+    public ResponseEntity&lt;InputStreamResource&gt; extractOneDirect(
+            @PathVariable String id,
+            @PathVariable int page) {
+
+<span class="nc bnc" id="L91" title="All 2 branches missed.">        if (page &lt; 1) {</span>
+<span class="nc" id="L92">            throw new InvalidPageRangeException(&quot;page must be &gt;= 1&quot;);</span>
+        }
+
+<span class="nc" id="L95">        log.info(&quot;Direct extract page {} from file {}&quot;, page, id);</span>
+<span class="nc" id="L96">        InputStreamResource resource = pdfPageService.extractSinglePageDirect(id, page);</span>
+<span class="nc" id="L97">        return ResponseEntity.ok()</span>
+<span class="nc" id="L98">                .header(HttpHeaders.CONTENT_DISPOSITION, &quot;inline; filename=\&quot;page_&quot; + page + &quot;.pdf\&quot;&quot;)</span>
+<span class="nc" id="L99">                .contentType(MediaType.APPLICATION_PDF)</span>
+<span class="nc" id="L100">                .body(resource);</span>
+    }
+
+    /**
+     * Прямой вывод диапазона страниц PDF в поток (inline).
+     */
+    @GetMapping(&quot;/{id}/pages/{start}/{end}/direct&quot;)
+    @Operation(summary = &quot;Отдать диапазон страниц PDF напрямую в поток&quot;)
+    @ApiResponse(responseCode = &quot;200&quot;, description = &quot;Диапазон страниц отдан в виде PDF&quot;)
+    public ResponseEntity&lt;InputStreamResource&gt; extractRangeDirect(
+            @PathVariable String id,
+            @PathVariable int start,
+            @PathVariable int end) {
+
+<span class="nc bnc" id="L114" title="All 4 branches missed.">        if (start &lt; 1 || end &lt; start) {</span>
+<span class="nc" id="L115">            throw new InvalidPageRangeException(&quot;start must be &gt;= 1 and end &gt;= start&quot;);</span>
+        }
+
+<span class="nc" id="L118">        InputStreamResource resource = pdfPageService.extractPagesDirect(id, start, end);</span>
+<span class="nc" id="L119">        return ResponseEntity.ok()</span>
+<span class="nc" id="L120">                .header(HttpHeaders.CONTENT_DISPOSITION,</span>
+                        &quot;inline; filename=\&quot;pages_&quot; + start + &quot;-&quot; + end + &quot;.pdf\&quot;&quot;)
+<span class="nc" id="L122">                .contentType(MediaType.APPLICATION_PDF)</span>
+<span class="nc" id="L123">                .body(resource);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

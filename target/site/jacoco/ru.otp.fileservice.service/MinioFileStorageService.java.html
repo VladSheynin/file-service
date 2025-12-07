@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ru"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MinioFileStorageService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">file-service</a> &gt; <a href="index.source.html" class="el_package">ru.otp.fileservice.service</a> &gt; <span class="el_source">MinioFileStorageService.java</span></div><h1>MinioFileStorageService.java</h1><pre class="source lang-java linenums">package ru.otp.fileservice.service;
+
+import io.minio.*;
+import io.minio.errors.MinioException;
+import io.minio.messages.Item;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import ru.otp.fileservice.dto.StoredFileInfo;
+import ru.otp.fileservice.exception.PdfNotFoundException;
+import ru.otp.fileservice.exception.PdfProcessingException;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+<span class="fc" id="L24">@Slf4j</span>
+@Service
+@RequiredArgsConstructor
+public class MinioFileStorageService implements FileStorageService {
+
+    private static final String CONTENT_TYPE_PDF = &quot;application/pdf&quot;;
+
+    private final MinioClient minioClient;
+    private final String bucket;
+    private final ObjectKeyStrategy keyStrategy;
+
+    /**
+     * Сохранение MultipartFile в MinIO.
+     * Путь: subfolder/yyyy-MM-dd/safeId
+     */
+    @Override
+    public String saveOriginalFile(MultipartFile file, String subfolder, String safeId) {
+<span class="fc" id="L41">        String objectName = keyStrategy.buildDated(subfolder, safeId, LocalDate.now());</span>
+
+<span class="fc" id="L43">        log.info(&quot;Saving file: id={} -&gt; objectName={}&quot;, safeId, objectName);</span>
+
+<span class="fc" id="L45">        try (InputStream is = file.getInputStream()) {</span>
+<span class="fc" id="L46">            minioClient.putObject(</span>
+<span class="fc" id="L47">                    PutObjectArgs.builder()</span>
+<span class="fc" id="L48">                            .bucket(bucket)</span>
+<span class="fc" id="L49">                            .object(objectName)</span>
+<span class="fc" id="L50">                            .stream(is, file.getSize(), -1)</span>
+<span class="fc" id="L51">                            .contentType(CONTENT_TYPE_PDF)</span>
+<span class="fc" id="L52">                            .build()</span>
+            );
+<span class="fc" id="L54">            log.debug(&quot;File saved successfully to {}&quot;, objectName);</span>
+<span class="fc" id="L55">        } catch (Exception e) {</span>
+<span class="fc" id="L56">            log.error(&quot;MinIO save failed for id={}, object={}&quot;, safeId, objectName, e);</span>
+<span class="fc" id="L57">            throw new PdfProcessingException(&quot;Failed to save file to MinIO: &quot; + safeId, e);</span>
+<span class="fc" id="L58">        }</span>
+
+<span class="fc" id="L60">        return safeId;</span>
+    }
+
+    /**
+     * Получение InputStream файла.
+     * Пытаемся найти по сегодняшней дате, если не нашли — по старому пути без даты.
+     */
+    @Override
+    public InputStream getFileAsStream(String fileId, String subfolder) {
+<span class="fc" id="L69">        String newPath = keyStrategy.buildDated(subfolder, fileId, LocalDate.now());</span>
+
+        try {
+            // сначала пробуем новый путь
+<span class="fc" id="L73">            minioClient.statObject(StatObjectArgs.builder().bucket(bucket).object(newPath).build());</span>
+<span class="fc" id="L74">            log.debug(&quot;File found at new path: {}&quot;, newPath);</span>
+<span class="fc" id="L75">            return minioClient.getObject(</span>
+<span class="fc" id="L76">                    GetObjectArgs.builder().bucket(bucket).object(newPath).build()</span>
+            );
+<span class="fc" id="L78">        } catch (MinioException e) {</span>
+            // затем пробуем старый путь без даты
+<span class="fc" id="L80">            String oldPath = keyStrategy.buildLegacy(subfolder, fileId);</span>
+<span class="fc" id="L81">            log.debug(&quot;New path not found, trying old path: {}&quot;, oldPath);</span>
+            try {
+<span class="pc" id="L83">                return minioClient.getObject(</span>
+<span class="fc" id="L84">                        GetObjectArgs.builder().bucket(bucket).object(oldPath).build()</span>
+                );
+<span class="fc" id="L86">            } catch (MinioException ex) {</span>
+<span class="fc" id="L87">                log.error(&quot;File not found: newPath={}, oldPath={}&quot;, newPath, oldPath);</span>
+<span class="fc" id="L88">                throw new PdfNotFoundException(&quot;File not found in MinIO: &quot; + fileId);</span>
+<span class="nc" id="L89">            } catch (Exception ex) {</span>
+<span class="nc" id="L90">                throw new PdfProcessingException(&quot;Failed to read file from MinIO: &quot; + fileId, ex);</span>
+            }
+<span class="nc" id="L92">        } catch (Exception e) {</span>
+<span class="nc" id="L93">            throw new PdfProcessingException(&quot;Failed to access MinIO stream: &quot; + fileId, e);</span>
+        }
+    }
+
+    /**
+     * Сохранение байтового массива в MinIO.
+     */
+    @Override
+    public void saveFileFromBytes(byte[] fileBytes, String subfolder, String safeId) {
+<span class="nc" id="L102">        String objectName = keyStrategy.buildDated(subfolder, safeId, LocalDate.now());</span>
+
+<span class="nc" id="L104">        log.debug(&quot;Saving bytes to: {}&quot;, objectName);</span>
+
+        try {
+<span class="nc" id="L107">            minioClient.putObject(</span>
+<span class="nc" id="L108">                    PutObjectArgs.builder()</span>
+<span class="nc" id="L109">                            .bucket(bucket)</span>
+<span class="nc" id="L110">                            .object(objectName)</span>
+<span class="nc" id="L111">                            .stream(new ByteArrayInputStream(fileBytes), fileBytes.length, -1)</span>
+<span class="nc" id="L112">                            .contentType(CONTENT_TYPE_PDF)</span>
+<span class="nc" id="L113">                            .build()</span>
+            );
+<span class="nc" id="L115">            log.debug(&quot;Bytes saved successfully: {}&quot;, objectName);</span>
+<span class="nc" id="L116">        } catch (Exception e) {</span>
+<span class="nc" id="L117">            log.error(&quot;MinIO bytes save failed for id={}&quot;, safeId, e);</span>
+<span class="nc" id="L118">            throw new PdfProcessingException(&quot;Failed to save bytes to MinIO: &quot; + safeId, e);</span>
+<span class="nc" id="L119">        }</span>
+<span class="nc" id="L120">    }</span>
+
+    /**
+     * Поиск ID по фрагменту исходного имени (обёртка над findFilesByNamePart).
+     */
+    @Override
+    public Optional&lt;String&gt; findIdByOriginalFilename(String filenamePart) {
+<span class="nc" id="L127">        return findFilesByNamePart(filenamePart).stream().findFirst();</span>
+    }
+
+    /**
+     * Поиск всех ID файлов по фрагменту имени (по последнему сегменту пути).
+     * При ошибке доступа к MinIO кидает PdfProcessingException.
+     */
+    @Override
+    public List&lt;String&gt; findFilesByNamePart(String namePart) {
+<span class="fc" id="L136">        String normalized = namePart.toLowerCase(Locale.ROOT);</span>
+<span class="fc" id="L137">        List&lt;String&gt; results = new ArrayList&lt;&gt;();</span>
+        try {
+<span class="fc" id="L139">            Iterable&lt;Result&lt;Item&gt;&gt; items = minioClient.listObjects(</span>
+<span class="fc" id="L140">                    ListObjectsArgs.builder()</span>
+<span class="fc" id="L141">                            .bucket(bucket)</span>
+<span class="fc" id="L142">                            .recursive(true)</span>
+<span class="fc" id="L143">                            .build());</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            for (Result&lt;Item&gt; result : items) {</span>
+<span class="fc" id="L145">                Item item = result.get();</span>
+<span class="fc" id="L146">                String filename = item.objectName()</span>
+<span class="fc" id="L147">                        .substring(item.objectName().lastIndexOf('/') + 1);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">                if (filename.toLowerCase(Locale.ROOT).contains(normalized)) {</span>
+<span class="fc" id="L149">                    results.add(filename); // id = последний сегмент пути</span>
+                }
+<span class="fc" id="L151">            }</span>
+<span class="fc" id="L152">            return results;</span>
+<span class="nc" id="L153">        } catch (Exception e) {</span>
+<span class="nc" id="L154">            log.error(&quot;Search by name failed: {}&quot;, namePart, e);</span>
+<span class="nc" id="L155">            throw new PdfProcessingException(&quot;Failed to search files by name: &quot; + namePart, e);</span>
+        }
+    }
+
+    /**
+     * Загрузка файла в байты.
+     */
+    @Override
+    public byte[] getFile(String fileId, String subfolder) {
+<span class="fc" id="L164">        try (InputStream is = getFileAsStream(fileId, subfolder)) {</span>
+<span class="fc" id="L165">            ByteArrayOutputStream buffer = new ByteArrayOutputStream();</span>
+<span class="fc" id="L166">            is.transferTo(buffer);</span>
+<span class="fc" id="L167">            return buffer.toByteArray();</span>
+<span class="nc" id="L168">        } catch (Exception e) {</span>
+<span class="nc" id="L169">            throw new PdfProcessingException(&quot;Failed to read file bytes: &quot; + fileId, e);</span>
+        }
+    }
+
+    /**
+     * Список всех файлов в поддиректории.
+     * При ошибке доступа к MinIO кидает PdfProcessingException.
+     */
+    @Override
+    public List&lt;StoredFileInfo&gt; listAllFiles(String subfolder) {
+<span class="fc" id="L179">        List&lt;StoredFileInfo&gt; files = new ArrayList&lt;&gt;();</span>
+        try {
+<span class="fc" id="L181">            Iterable&lt;Result&lt;Item&gt;&gt; items = minioClient.listObjects(</span>
+<span class="fc" id="L182">                    ListObjectsArgs.builder()</span>
+<span class="fc" id="L183">                            .bucket(bucket)</span>
+<span class="fc" id="L184">                            .prefix(subfolder + &quot;/&quot;)</span>
+<span class="fc" id="L185">                            .recursive(true)</span>
+<span class="fc" id="L186">                            .build());</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            for (Result&lt;Item&gt; result : items) {</span>
+<span class="fc" id="L188">                Item item = result.get();</span>
+<span class="fc" id="L189">                String id = extractFileId(item.objectName());</span>
+<span class="fc" id="L190">                files.add(new StoredFileInfo(</span>
+                        id,
+<span class="fc" id="L192">                        item.objectName(),</span>
+<span class="fc" id="L193">                        item.size(),</span>
+                        null
+                ));
+<span class="fc" id="L196">            }</span>
+<span class="fc" id="L197">            return files;</span>
+<span class="nc" id="L198">        } catch (Exception e) {</span>
+<span class="nc" id="L199">            log.error(&quot;Failed to list files in subfolder: {}&quot;, subfolder, e);</span>
+<span class="nc" id="L200">            throw new PdfProcessingException(&quot;Failed to list files in subfolder: &quot; + subfolder, e);</span>
+        }
+    }
+
+    /**
+     * InputStreamResource для скачивания.
+     */
+    @Override
+    public InputStreamResource downloadFile(String fileId, String subfolder) {
+<span class="fc" id="L209">        return new InputStreamResource(getFileAsStream(fileId, subfolder));</span>
+    }
+
+    /**
+     * InputStream по полному пути объекта.
+     */
+    @Override
+    public InputStream getFileAsStreamByFullPath(String fullObjectPath) {
+<span class="nc" id="L217">        log.debug(&quot;Getting file by full path: {}&quot;, fullObjectPath);</span>
+        try {
+<span class="nc" id="L219">            return minioClient.getObject(</span>
+<span class="nc" id="L220">                    GetObjectArgs.builder()</span>
+<span class="nc" id="L221">                            .bucket(bucket)</span>
+<span class="nc" id="L222">                            .object(fullObjectPath)</span>
+<span class="nc" id="L223">                            .build()</span>
+            );
+<span class="nc" id="L225">        } catch (MinioException e) {</span>
+<span class="nc" id="L226">            log.error(&quot;Failed to read full path '{}': {}&quot;, fullObjectPath, e.getMessage());</span>
+<span class="nc" id="L227">            throw new PdfNotFoundException(&quot;File not found by full path: &quot; + fullObjectPath);</span>
+<span class="nc" id="L228">        } catch (Exception e) {</span>
+<span class="nc" id="L229">            throw new PdfProcessingException(&quot;Failed to read file from MinIO by full path&quot;, e);</span>
+        }
+    }
+
+    /**
+     * Поиск файлов за конкретный день (по префиксу subfolder/yyyy-MM-dd/).
+     * При ошибке доступа к MinIO кидает PdfProcessingException.
+     */
+    @Override
+    public List&lt;StoredFileInfo&gt; findFilesByDay(String subfolder, String date) {
+<span class="fc" id="L239">        List&lt;StoredFileInfo&gt; results = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L240">        String datePrefix = subfolder + &quot;/&quot; + date + &quot;/&quot;;</span>
+
+<span class="fc" id="L242">        log.info(&quot;Searching files in prefix: {}&quot;, datePrefix);</span>
+
+        try {
+<span class="fc" id="L245">            Iterable&lt;Result&lt;Item&gt;&gt; items = minioClient.listObjects(</span>
+<span class="fc" id="L246">                    ListObjectsArgs.builder()</span>
+<span class="fc" id="L247">                            .bucket(bucket)</span>
+<span class="fc" id="L248">                            .prefix(datePrefix)</span>
+<span class="fc" id="L249">                            .recursive(false)</span>
+<span class="fc" id="L250">                            .build());</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">            for (Result&lt;Item&gt; result : items) {</span>
+<span class="fc" id="L252">                Item item = result.get();</span>
+<span class="fc" id="L253">                String filename = item.objectName()</span>
+<span class="fc" id="L254">                        .substring(item.objectName().lastIndexOf('/') + 1);</span>
+
+<span class="fc" id="L256">                results.add(new StoredFileInfo(</span>
+                        filename,
+<span class="fc" id="L258">                        item.objectName(),</span>
+<span class="fc" id="L259">                        item.size(),</span>
+                        date
+                ));
+<span class="fc" id="L262">            }</span>
+<span class="fc" id="L263">            log.info(&quot;Found {} files for date: {}&quot;, results.size(), date);</span>
+<span class="fc" id="L264">            return results;</span>
+<span class="nc" id="L265">        } catch (Exception e) {</span>
+<span class="nc" id="L266">            log.error(&quot;Search by day failed for date: {}&quot;, date, e);</span>
+<span class="nc" id="L267">            throw new PdfProcessingException(&quot;Failed to search files by day: &quot; + date, e);</span>
+        }
+    }
+
+    /**
+     * ID = последний сегмент пути.
+     */
+    private String extractFileId(String objectName) {
+<span class="fc" id="L275">        return objectName.substring(objectName.lastIndexOf('/') + 1);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

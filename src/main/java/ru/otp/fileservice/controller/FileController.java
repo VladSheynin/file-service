@@ -14,10 +14,12 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import ru.otp.fileservice.dto.StoredFileInfo;
 import ru.otp.fileservice.exception.InvalidFilenameException;
 import ru.otp.fileservice.service.FileStorageService;
 import ru.otp.fileservice.service.FilenameValidationService;
 
+import java.time.LocalDate;
 import java.util.*;
 
 @RestController
@@ -28,7 +30,7 @@ import java.util.*;
 public class FileController {
 
     private final FileStorageService storage;
-    private final FilenameValidationService filenameValidationService; // ✅ добавили
+    private final FilenameValidationService filenameValidationService;
 
     private static final String DEFAULT_SUBFOLDER = "pdfs";
 
@@ -52,7 +54,6 @@ public class FileController {
 
         String originalFilename = Objects.requireNonNull(file.getOriginalFilename(), "Filename required");
 
-        // ✅ единая проверка имени
         filenameValidationService.validate(originalFilename);
 
         String id = generateIdWithOriginalName(originalFilename);
@@ -94,8 +95,20 @@ public class FileController {
             @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder) {
 
         log.info("Listing all files in subfolder={}", subfolder);
-        List<Map<String, Object>> files = storage.listAllFiles(subfolder);
-        return ResponseEntity.ok(files);
+        List<StoredFileInfo> files = storage.listAllFiles(subfolder);
+
+        // Адаптируем StoredFileInfo -> Map для внешнего API
+        List<Map<String, Object>> result = new ArrayList<>(files.size());
+        for (StoredFileInfo info : files) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", info.id());
+            map.put("objectName", info.objectName());
+            map.put("size", info.size());
+            map.put("uploadDate", info.uploadDate());
+            result.add(map);
+        }
+
+        return ResponseEntity.ok(result);
     }
 
     @GetMapping("/search/name")
@@ -124,21 +137,31 @@ public class FileController {
             @RequestParam String date,
             @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder) {
 
-        // простая валидация формата, как в PdfController
         try {
-            java.time.LocalDate.parse(date);
+            LocalDate.parse(date);
         } catch (java.time.format.DateTimeParseException e) {
             throw new ru.otp.fileservice.exception.InvalidDateFormatException(
                     "Date must be in format YYYY-MM-DD");
         }
 
         log.info("Search raw files by date={} in subfolder={}", date, subfolder);
-        List<Map<String, Object>> files = storage.findFilesByDay(subfolder, date);
+        List<StoredFileInfo> files = storage.findFilesByDay(subfolder, date);
+
+        // Адаптируем StoredFileInfo -> Map для внешнего API
+        List<Map<String, Object>> result = new ArrayList<>(files.size());
+        for (StoredFileInfo info : files) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", info.id());
+            map.put("objectName", info.objectName());
+            map.put("size", info.size());
+            map.put("uploadDate", info.uploadDate());
+            result.add(map);
+        }
 
         Map<String, Object> response = new HashMap<>();
         response.put("date", date);
-        response.put("found", files.size());
-        response.put("files", files);
+        response.put("found", result.size());
+        response.put("files", result);
 
         return ResponseEntity.ok(response);
     }

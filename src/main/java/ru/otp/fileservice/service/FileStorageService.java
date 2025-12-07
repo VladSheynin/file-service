@@ -2,11 +2,20 @@ package ru.otp.fileservice.service;
 
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.web.multipart.MultipartFile;
+import ru.otp.fileservice.dto.StoredFileInfo;
 
+import java.io.InputStream;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
+/**
+ * Интерфейс файлового хранилища.
+ *
+ * Контракт исключений:
+ * - если объект не найден: PdfNotFoundException
+ * - если проблемы с IO/хранилищем: PdfProcessingException
+ * - поисковые методы при ошибке доступа кидают PdfProcessingException
+ */
 public interface FileStorageService {
 
     /**
@@ -17,7 +26,7 @@ public interface FileStorageService {
     /**
      * Получение InputStream файла.
      */
-    java.io.InputStream getFileAsStream(String fileId, String subfolder);
+    InputStream getFileAsStream(String fileId, String subfolder);
 
     /**
      * Сохранение байтового массива в хранилище.
@@ -42,7 +51,7 @@ public interface FileStorageService {
     /**
      * Список всех файлов в поддиректории.
      */
-    List<Map<String, Object>> listAllFiles(String subfolder);
+    List<StoredFileInfo> listAllFiles(String subfolder);
 
     /**
      * InputStreamResource для скачивания.
@@ -52,10 +61,10 @@ public interface FileStorageService {
     /**
      * InputStream по полному пути.
      */
-    java.io.InputStream getFileAsStreamByFullPath(String fullObjectPath);
+    InputStream getFileAsStreamByFullPath(String fullObjectPath);
 
     /**
      * Поиск файлов за день.
      */
-    List<Map<String, Object>> findFilesByDay(String subfolder, String date);
+    List<StoredFileInfo> findFilesByDay(String subfolder, String date);
 }
