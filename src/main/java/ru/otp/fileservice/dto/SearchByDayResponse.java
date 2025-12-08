@@ -9,5 +9,5 @@ import java.util.List;
 public record SearchByDayResponse(
         String date,
         int totalCount,
-        List<FileInfo> files
+        List<StoredFileInfo> files
 ) {}

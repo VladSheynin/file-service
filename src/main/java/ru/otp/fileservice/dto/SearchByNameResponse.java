@@ -9,5 +9,5 @@ import java.util.List;
 public record SearchByNameResponse(
         String namePart,
         int totalCount,
-        List<FileInfo> files
+        List<StoredFileInfo> files
 ) {}

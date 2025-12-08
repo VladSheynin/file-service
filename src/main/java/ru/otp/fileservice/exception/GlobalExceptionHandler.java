@@ -151,6 +151,23 @@ public class GlobalExceptionHandler {
                         "Invalid parameter: " + ex.getName(),
                         request.getRequestURI()));
     }
+    /**
+     * Файл не найден в файловом хранилище (MinIO/S3).
+     * Возвращает 404 с кодом {@code FILE_NOT_FOUND}.
+     */
+    @ExceptionHandler(FileNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleFileNotFound(
+            FileNotFoundException ex,
+            HttpServletRequest request
+    ) {
+        log.info("File not found: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ErrorResponse.of(
+                        "FILE_NOT_FOUND",
+                        ex.getMessage(),
+                        request.getRequestURI()
+                ));
+    }
 
     /**
      * Catch-all для всех непредвиденных исключений.
