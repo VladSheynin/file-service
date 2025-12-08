@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import ru.otp.fileservice.exception.FileNotFoundException;
 import ru.otp.fileservice.exception.FileStorageException;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.time.LocalDate;
 
@@ -81,24 +80,6 @@ public class FileRetrievalService {
                 log.error("File not found: newPath={}, oldPath={}", newPath, oldPath, ex);
                 throw new FileNotFoundException(fileId);
             }
-        }
-    }
-
-    /**
-     * Загружает весь файл в память и возвращает массив байт.
-     *
-     * @param fileId    идентификатор файла
-     * @param subfolder подпапка в бакете
-     * @return содержимое файла в виде массива байт
-     * @throws FileStorageException при ошибках чтения из хранилища
-     */
-    public @NonNull byte[] getFile(@NonNull String fileId, @NonNull String subfolder) {
-        try (InputStream is = getFileAsStream(fileId, subfolder)) {
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            is.transferTo(buffer);
-            return buffer.toByteArray();
-        } catch (Exception e) {
-            throw new FileStorageException("Failed to read file bytes: " + fileId, e);
         }
     }
 

@@ -4,14 +4,10 @@ C:\Projects\file-service\src\main\java\ru\otp\fileservice\controller\FileControl
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\controller\PdfCompressionController.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\controller\PdfController.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\ErrorResponse.java
-C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\ExtractResponse.java
-C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\FileInfo.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\PageCountResponse.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\PdfMetadata.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\PdfPageRange.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\PdfUploadResult.java
-C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\SearchByDayResponse.java
-C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\SearchByNameResponse.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\StoredFileInfo.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\dto\UploadResponse.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\FileNotFoundException.java
@@ -25,11 +21,8 @@ C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\PdfNotFoundE
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\PdfProcessingException.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\exception\UploadFailedException.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\FileServiceApplication.java
-C:\Projects\file-service\src\main\java\ru\otp\fileservice\port\out\FileStoragePort.java
-C:\Projects\file-service\src\main\java\ru\otp\fileservice\port\out\PdfPagePort.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\DatedPrefixKeyStrategy.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FileIdGenerator.java
-C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FileInfoMapper.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FilenameValidationService.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FileRetrievalService.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\service\FileSearchService.java

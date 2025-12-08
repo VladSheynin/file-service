@@ -6,9 +6,6 @@ import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
-import ru.otp.fileservice.dto.FileInfo;
-import ru.otp.fileservice.dto.SearchByDayResponse;
-import ru.otp.fileservice.dto.SearchByNameResponse;
 import ru.otp.fileservice.dto.StoredFileInfo;
 import ru.otp.fileservice.dto.UploadResponse;
 import ru.otp.fileservice.exception.InvalidFilenameException;
@@ -39,7 +36,6 @@ public class FileStorageFacade {
     private final FileStorageService fileStorageService;
     private final FilenameValidationService filenameValidationService;
     private final FileIdGenerator fileIdGenerator;
-    private final FileInfoMapper fileInfoMapper;
 
     /**
      * Выполняет полную операцию загрузки файла:
@@ -110,14 +106,10 @@ public class FileStorageFacade {
      * Возвращает список всех файлов в указанной подпапке.
      *
      * @param subfolder подпапка в бакете
-     * @return список файлов в виде DTO {@link FileInfo}
+     * @return список файлов в виде DTO {@link StoredFileInfo}
      */
-    @NotNull
     public List<StoredFileInfo> listFiles(@NotNull String subfolder) {
-        List<StoredFileInfo> stored = fileStorageService.listAllFiles(subfolder);
-        return stored.stream()
-                .map(fileInfoMapper::toFileInfo)
-                .toList();
+        return fileStorageService.listAllFiles(subfolder);
     }
 
     /**
@@ -127,13 +119,8 @@ public class FileStorageFacade {
      * @return DTO с количеством и списком найденных файлов
      */
     @NotNull
-    public SearchByNameResponse searchByName(@NotNull String namePart) {
-        List<StoredFileInfo> stored = fileStorageService.findFilesByNamePart(namePart);
-        List<StoredFileInfo> files = stored.stream()
-                .map(fileInfoMapper::toFileInfo)
-                .toList();
-
-        return new SearchByNameResponse(namePart, files.size(), files);
+    public List<StoredFileInfo> searchByName(@NotNull String namePart) {
+        return fileStorageService.findFilesByNamePart(namePart);
     }
 
     /**
@@ -144,14 +131,9 @@ public class FileStorageFacade {
      * @return DTO с количеством и списком файлов за указанную дату
      */
     @NotNull
-    public SearchByDayResponse searchByDay(@NotNull LocalDate date,
-                                           @NotNull String subfolder) {
-        List<StoredFileInfo> stored = fileStorageService.findFilesByDay(subfolder, date);
-        List<StoredFileInfo> files = stored.stream()
-                .map(fileInfoMapper::toFileInfo)
-                .toList();
-
-        return new SearchByDayResponse(date.toString(), files.size(), files);
+    public List<StoredFileInfo> searchByDay(@NotNull LocalDate date,
+                                            @NotNull String subfolder) {
+        return fileStorageService.findFilesByDay(subfolder, date);
     }
 
     /**
@@ -159,8 +141,8 @@ public class FileStorageFacade {
      * <p>
      * Используется контроллером для формирования HTTP‑ответа.
      *
-     * @param resource поток данных
-     * @param filename имя файла в заголовке Content-Disposition
+     * @param resource  поток данных
+     * @param filename  имя файла в заголовке Content-Disposition
      * @param mediaType MIME‑тип содержимого
      */
     public record DownloadDescriptor(

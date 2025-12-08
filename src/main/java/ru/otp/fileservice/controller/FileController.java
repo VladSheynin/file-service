@@ -139,7 +139,7 @@ public class FileController {
     @ApiResponse(
             responseCode = "200",
             description = "Список файлов успешно получен",
-            content = @Content(schema = @Schema(implementation = FileInfo.class))
+            content = @Content(schema = @Schema(implementation = StoredFileInfo.class))
     )
     public ResponseEntity<List<StoredFileInfo>> listFiles(
             @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder
@@ -160,13 +160,13 @@ public class FileController {
     @ApiResponse(
             responseCode = "200",
             description = "Список файлов по маске имени",
-            content = @Content(schema = @Schema(implementation = SearchByNameResponse.class))
+            content = @Content(schema = @Schema(implementation = StoredFileInfo.class))
     )
-    public ResponseEntity<SearchByNameResponse> searchByName(
+    public ResponseEntity<List<StoredFileInfo>> searchByName(
             @RequestParam @NotBlank String namePart
     ) {
         log.info("Searching files by name fragment='{}'", namePart);
-        SearchByNameResponse response = fileStorageFacade.searchByName(namePart);
+        List<StoredFileInfo> response = fileStorageFacade.searchByName(namePart);
         return ResponseEntity.ok(response);
     }
 
@@ -182,15 +182,15 @@ public class FileController {
     @ApiResponse(
             responseCode = "200",
             description = "Список файлов за указанную дату",
-            content = @Content(schema = @Schema(implementation = SearchByDayResponse.class))
+            content = @Content(schema = @Schema(implementation = StoredFileInfo.class))
     )
-    public ResponseEntity<SearchByDayResponse> searchByDay(
+    public ResponseEntity<List<StoredFileInfo>> searchByDay(
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder
     ) {
         log.info("Searching files by date='{}', subfolder='{}'", date, subfolder);
-        SearchByDayResponse response = fileStorageFacade.searchByDay(date, subfolder);
+        List<StoredFileInfo> response = fileStorageFacade.searchByDay(date, subfolder);
         return ResponseEntity.ok(response);
     }
 }

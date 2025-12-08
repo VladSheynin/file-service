@@ -14,7 +14,6 @@ import ru.otp.fileservice.exception.FileStorageException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Сервис поиска и листинга файлов в MinIO бакете.
@@ -50,19 +49,6 @@ public class FileSearchService {
      * Имя бакета для поиска.
      */
     private final String bucket;
-
-    /**
-     * Находит первый ID файла по фрагменту имени (регистронезависимо).
-     *
-     * @param filenamePart часть имени файла для поиска
-     * @return Optional с первым найденным ID или empty
-     */
-    @NonNull
-    public Optional<String> findIdByOriginalFilename(@NonNull String filenamePart) {
-        return findFilesByNamePart(filenamePart).stream()
-                .map(StoredFileInfo::id)
-                .findFirst();
-    }
 
     /**
      * Полнотекстовый поиск файлов по фрагменту имени (рекурсивно по всему бакету).
@@ -112,7 +98,7 @@ public class FileSearchService {
     @NonNull
     public List<StoredFileInfo> findFilesByDay(@NonNull String subfolder, @NonNull LocalDate date) {
         List<StoredFileInfo> results = new ArrayList<>();
-        String datePrefix = subfolder + "/" + date.toString() + "/";
+        String datePrefix = subfolder + "/" + date + "/";
 
         log.info("Searching files in prefix: {}", datePrefix);
         try {
@@ -131,10 +117,10 @@ public class FileSearchService {
                 String filename = objectName.substring(objectName.lastIndexOf('/') + 1);
                 results.add(new StoredFileInfo(filename, objectName, item.size(), date.toString()));
             }
-            log.info("Found {} files for date: {}", results.size(), date.toString());
+            log.info("Found {} files for date: {}", results.size(), date);
         } catch (Exception e) {
-            log.error("Search by day failed for date: {}", date.toString(), e);
-            throw new FileStorageException("Failed to search files by day: " + date.toString(), e);
+            log.error("Search by day failed for date: {}", date, e);
+            throw new FileStorageException("Failed to search files by day: " + date, e);
         }
         return results;
     }

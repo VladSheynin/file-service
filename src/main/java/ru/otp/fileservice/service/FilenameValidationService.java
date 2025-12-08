@@ -61,32 +61,4 @@ public class FilenameValidationService {
 
         log.debug("Filename validated successfully: {}", filename);
     }
-
-    /**
-     * Санитизирует имя файла, заменяя запрещённые символы на "_".
-     *
-     * <p><b>Правила:</b></p>
-     * <ul>
-     *   <li>Запрещённые символы → "_"</li>
-     *   <li>Все остальные не-буквы/цифры → "_"</li>
-     *   <li>Результат в нижнем регистре</li>
-     * </ul>
-     *
-     * @param filename исходное имя файла
-     * @return безопасное имя файла (a-z0-9._-)
-     *
-     * <p><b>Примеры:</b></p>
-     * <pre>
-     * "Инвойс №123.pdf"   → "invoyis_123.pdf"
-     * "file name!.txt"    → "file_name.txt"
-     * "test/123.jpg"      → "test_123.jpg"
-     * </pre>
-     */
-    @NonNull
-    public String sanitize(@NonNull String filename) {
-        return FORBIDDEN_PATTERN.matcher(filename)
-                .replaceAll("_")
-                .replaceAll("[^a-zA-Z0-9._-]", "_")
-                .toLowerCase();
-    }
 }
