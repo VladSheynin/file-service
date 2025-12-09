@@ -1,19 +1,31 @@
 spring:
-  servlet:
-    multipart:
-      enabled: true
-      max-file-size: 50MB
-      max-request-size: 50MB
+  application:
+    name: file-service
 
-app:
-  storage:
-    minio:
-      url: ${MINIO_URL:http://minio:9000}
-      bucket: ${MINIO_BUCKET:pdf-files}
-      access-key: ${MINIO_ACCESS_KEY:minioadmin}
-      secret-key: ${MINIO_SECRET_KEY:minioadmin}
+# Общие настройки читаем из переменных окружения
+minio:
+  url: ${MINIO_URL}
+  access-key: ${MINIO_ACCESS_KEY}
+  secret-key: ${MINIO_SECRET_KEY}
+  bucket: ${MINIO_BUCKET:pdf-files}
 
-logging:
-  level:
-    ru.otp.fileservice: DEBUG
-    io.minio: INFO
+---
+
+spring:
+  config:
+    activate:
+      on-profile: local
+# Для local можно задать дефолты, если хочешь запускать без compose
+minio:
+  url: ${MINIO_URL:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  bucket: ${MINIO_BUCKET:pdf-files}
+
+---
+
+spring:
+  config:
+    activate:
+      on-profile: prod
+# В prod всё приходит только из окружения, лишнего не пишем

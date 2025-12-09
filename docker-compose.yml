@@ -1,28 +1,32 @@
-version: '3.8'
 services:
   file-service:
     build: .
     ports:
       - "8080:8080"
     environment:
-      - MINIO_URL=http://minio:9000
-      - MINIO_BUCKET=pdf-files
-      - MINIO_ACCESS_KEY=minioadmin
-      - MINIO_SECRET_KEY=minioadmin
-    depends_on:
-      - minio
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      MINIO_URL: ${MINIO_URL:-http://minio:9000}
+      MINIO_BUCKET: ${MINIO_BUCKET:-pdf-files}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+    profiles:
+      - local
+      - prod
 
+  # MinIO для локальной разработки, со сдвигом портов 9100/9101
   minio:
     image: minio/minio:latest
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "9100:9000"
+      - "9101:9001"
     volumes:
       - minio-data:/data
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
     command: server /data --console-address ":9001"
+    profiles:
+      - local
 
 volumes:
   minio-data:
