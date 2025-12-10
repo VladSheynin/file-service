@@ -1,4 +1,0 @@
-services:
-  file-service:
-    depends_on:
-      - minio

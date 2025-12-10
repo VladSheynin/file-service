@@ -12,6 +12,7 @@ ru\otp\fileservice\service\PdfFacadeService.class
 ru\otp\fileservice\dto\PdfMetadata.class
 ru\otp\fileservice\service\FileUploadService.class
 ru\otp\fileservice\service\PdfExtractionService.class
+ru\otp\fileservice\config\KeycloakRealmRoleConverter.class
 ru\otp\fileservice\controller\PdfController$PageCountResponse.class
 ru\otp\fileservice\exception\FileStorageException.class
 ru\otp\fileservice\exception\InvalidPageRangeException.class
@@ -19,6 +20,7 @@ ru\otp\fileservice\exception\InvalidParameterException.class
 ru\otp\fileservice\service\FilenameValidationService.class
 ru\otp\fileservice\service\UuidFileIdGenerator.class
 ru\otp\fileservice\service\FileIdGenerator.class
+ru\otp\fileservice\config\SecurityConfig.class
 ru\otp\fileservice\exception\GlobalExceptionHandler.class
 ru\otp\fileservice\service\PdfUploadService.class
 ru\otp\fileservice\exception\UploadFailedException.class

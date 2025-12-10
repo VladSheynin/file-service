@@ -2,30 +2,56 @@ spring:
   application:
     name: file-service
 
-# Общие настройки читаем из переменных окружения
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+
 minio:
   url: ${MINIO_URL}
   access-key: ${MINIO_ACCESS_KEY}
   secret-key: ${MINIO_SECRET_KEY}
   bucket: ${MINIO_BUCKET:pdf-files}
 
----
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
 
+logging:
+  level:
+    ru.otp.fileservice: DEBUG
+    org.springframework.security: TRACE
+    org.springframework.security.oauth2.server.resource: TRACE
+    org.springframework.security.authentication: TRACE
+    logging.level.org.springframework.web: DEBUG
+
+---
 spring:
   config:
     activate:
       on-profile: local
-# Для local можно задать дефолты, если хочешь запускать без compose
-minio:
-  url: ${MINIO_URL:http://localhost:9000}
-  access-key: ${MINIO_ACCESS_KEY:minioadmin}
-  secret-key: ${MINIO_SECRET_KEY:minioadmin}
-  bucket: ${MINIO_BUCKET:pdf-files}
+
+  minio:
+    url: ${MINIO_URL:http://minio:9000}           # MinIO из docker-compose
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:minioadmin}
+    bucket: ${MINIO_BUCKET:pdf-files}
 
 ---
-
 spring:
   config:
     activate:
       on-profile: prod
-# В prod всё приходит только из окружения, лишнего не пишем
+
+  minio:
+    url: ${MINIO_URL}                             # Постоянный MinIO снаружи
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}

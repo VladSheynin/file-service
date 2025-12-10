@@ -1,30 +1,46 @@
 services:
+
   file-service:
     build: .
+    container_name: file-service
     ports:
-      - "8080:8080"
+      - "8081:8081"
+    env_file:
+      - .env
     environment:
+      # профиль Spring
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+
+      # MinIO (для local дефолт на сервис minio, для prod из .env)
       MINIO_URL: ${MINIO_URL:-http://minio:9000}
       MINIO_BUCKET: ${MINIO_BUCKET:-pdf-files}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+
+      # Keycloak issuer (для local/prod задаётся через .env)
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI}
+
+      # порт сервиса (если используешь в application.yml)
+      SERVER_PORT: ${SERVER_PORT:-8081}
+
+    # НЕТ depends_on: minio → prod не требует локального MinIO
     profiles:
       - local
       - prod
 
-  # MinIO для локальной разработки, со сдвигом портов 9100/9101
+  # MinIO только для локальной разработки/тестов
   minio:
     image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
     ports:
-      - "9100:9000"
+      - "9100:9000"  # наружу 9100, внутри 9000
       - "9101:9001"
-    volumes:
-      - minio-data:/data
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
-    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
     profiles:
       - local
 

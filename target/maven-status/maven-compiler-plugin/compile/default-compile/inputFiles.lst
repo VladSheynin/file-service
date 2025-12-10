@@ -1,5 +1,7 @@
 C:\Projects\file-service\src\main\java\OpenApiConfig.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\config\KeycloakRealmRoleConverter.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\config\MinioConfig.java
+C:\Projects\file-service\src\main\java\ru\otp\fileservice\config\SecurityConfig.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\controller\FileController.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\controller\PdfCompressionController.java
 C:\Projects\file-service\src\main\java\ru\otp\fileservice\controller\PdfController.java
