@@ -8,6 +8,14 @@ spring:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER_URI}
 
+  servlet:
+    multipart:
+      max-file-size: 50MB        # или больше, если нужно
+      max-request-size: 50MB     # общий лимит на multipart-запрос
+
+file-service:
+  default-subfolder: pdfs
+
 minio:
   url: ${MINIO_URL}
   access-key: ${MINIO_ACCESS_KEY}
@@ -30,7 +38,7 @@ logging:
     org.springframework.security: TRACE
     org.springframework.security.oauth2.server.resource: TRACE
     org.springframework.security.authentication: TRACE
-    logging.level.org.springframework.web: DEBUG
+    org.springframework.web: DEBUG
 
 ---
 spring:
@@ -39,7 +47,7 @@ spring:
       on-profile: local
 
   minio:
-    url: ${MINIO_URL:http://minio:9000}           # MinIO из docker-compose
+    url: ${MINIO_URL:http://minio:9000}
     access-key: ${MINIO_ACCESS_KEY:minioadmin}
     secret-key: ${MINIO_SECRET_KEY:minioadmin}
     bucket: ${MINIO_BUCKET:pdf-files}
@@ -51,7 +59,7 @@ spring:
       on-profile: prod
 
   minio:
-    url: ${MINIO_URL}                             # Постоянный MinIO снаружи
+    url: ${MINIO_URL}
     access-key: ${MINIO_ACCESS_KEY}
     secret-key: ${MINIO_SECRET_KEY}
     bucket: ${MINIO_BUCKET}

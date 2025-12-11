@@ -5,6 +5,7 @@ import org.springframework.core.io.InputStreamResource;
 import org.springframework.lang.NonNull;
 import org.springframework.web.multipart.MultipartFile;
 import ru.otp.fileservice.dto.StoredFileInfo;
+import ru.otp.fileservice.dto.UploadResponse;
 import ru.otp.fileservice.exception.FileNotFoundException;
 import ru.otp.fileservice.exception.UploadFailedException;
 
@@ -20,19 +21,39 @@ import java.util.List;
  * генерации идентификаторов и т.п.).
  * <p>
  * Структура ключей в хранилище:
- * {@code subfolder/yyyy-MM-dd/safeId.pdf}
+ * {@code subfolder/yyyy-MM-dd/safeId.ext}
  */
 @Schema(description = "Сервис файлового хранилища MinIO/S3")
 public interface FileStorageService {
 
     /**
-     * Сохраняет исходный файл в хранилище с датным префиксом.
+     * Сохраняет исходный файл в хранилище с датным префиксом и возвращает
+     * полное имя объекта ({@code objectName}) и метаданные.
+     * <p>
+     * Это «новый» метод, которым пользуется {@link ru.otp.fileservice.service.FileStorageFacade}.
      *
      * @param file      файл из HTTP‑запроса
      * @param subfolder подпапка (например, {@code raw}, {@code processed}, {@code pdfs})
+     * @return DTO с полным {@code objectName} и вспомогательной информацией
+     * @throws UploadFailedException при ошибках сохранения
+     * @throws IllegalArgumentException если {@code file} пустой или {@code null}
+     */
+    @NonNull
+    UploadResponse storeFile(
+            @NonNull MultipartFile file,
+            @NonNull String subfolder
+    );
+
+    /**
+     * Сохраняет исходный файл в хранилище с датным префиксом (legacy‑вариант).
+     * <p>
+     * Оставлен для обратной совместимости существующего кода, который ожидает safeId.
+     *
+     * @param file      файл из HTTP‑запроса
+     * @param subfolder подпапка
      * @param safeId    уникальный безопасный идентификатор (UUID без дефисов)
-     * @return safeId файла (для совместимости с вызывающим кодом)
-     * @throws UploadFailedException   при ошибках сохранения
+     * @return safeId файла
+     * @throws UploadFailedException при ошибках сохранения
      * @throws IllegalArgumentException если {@code file} пустой или {@code null}
      */
     @NonNull
@@ -43,11 +64,21 @@ public interface FileStorageService {
     );
 
     /**
+     * Загружает файл как поток по полному {@code objectName}.
+     *
+     * @param objectName полный путь объекта в бакете
+     * @return поток данных файла (клиент обязан закрыть)
+     * @throws FileNotFoundException если файл не найден
+     */
+    @NonNull
+    InputStreamResource downloadFile(@NonNull String objectName);
+
+    /**
      * Загружает файл как поток с поддержкой legacy‑путей.
      * <p>
      * Алгоритм поиска: новый путь → старый путь → {@link FileNotFoundException}.
      *
-     * @param fileId    идентификатор файла (последний сегмент пути)
+     * @param fileId   идентификатор файла (последний сегмент пути)
      * @param subfolder подпапка
      * @return поток данных файла (клиент обязан закрыть)
      * @throws FileNotFoundException если файл не найден
@@ -76,57 +107,34 @@ public interface FileStorageService {
      * Возвращает список файлов в указанной подпапке.
      *
      * @param subfolder подпапка (логическая директория)
-     * @return список файлов с информацией о них
+     * @return список файлов с информацией о них (включая {@code objectName})
      */
     @NonNull
-    List<StoredFileInfo> listAllFiles(
+    List<StoredFileInfo> listFiles(@NonNull String subfolder);
+
+    /**
+     * Возвращает список файлов, загруженных в указанную дату, в рамках подпапки.
+     *
+     * @param uploadDate дата загрузки
+     * @param subfolder  подпапка
+     * @return список файлов
+     */
+    @NonNull
+    List<StoredFileInfo> listFilesByDate(
+            @NonNull LocalDate uploadDate,
             @NonNull String subfolder
     );
 
     /**
-     * Ищет файлы по дате (используя датный префикс пути).
+     * Ищет файлы по части имени внутри подпапки.
      *
+     * @param namePart  часть человекочитаемого имени
      * @param subfolder подпапка
-     * @param date      дата в формате {@link LocalDate}
-     * @return список файлов за указанную дату
-     */
-    @NonNull
-    List<StoredFileInfo> findFilesByDay(
-            @NonNull String subfolder,
-            @NonNull LocalDate date
-    );
-
-    /**
-     * Ищет файлы по части имени.
-     *
-     * @param filenamePart фрагмент имени файла
      * @return список найденных файлов
      */
     @NonNull
-    List<StoredFileInfo> findFilesByNamePart(
-            @NonNull String filenamePart
-    );
-
-    /**
-     * Возвращает файл как поток для прямой загрузки через HTTP.
-     *
-     * @param fileId    идентификатор файла
-     * @param subfolder подпапка
-     * @return ресурс для ResponseEntity
-     */
-    @NonNull
-    InputStreamResource downloadFile(
-            @NonNull String fileId,
+    List<StoredFileInfo> searchByName(
+            @NonNull String namePart,
             @NonNull String subfolder
     );
-
-    /**
-     * Возвращает поток по полному пути объекта в бакете.
-     *
-     * @param fullObjectPath полный путь в бакете (например, {@code pdfs/2025-01-01/abc123.pdf})
-     * @return поток данных файла
-     * @throws FileNotFoundException если объект не найден
-     */
-    @NonNull
-    InputStream getFileAsStreamByFullPath(@NonNull String fullObjectPath);
 }

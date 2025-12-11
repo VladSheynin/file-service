@@ -6,6 +6,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
@@ -32,7 +33,8 @@ public class PdfExtractionService {
     /**
      * Подпапка файлового хранилища, в которой лежат PDF документы.
      */
-    private static final String PDF_SUBFOLDER = "pdfs";
+    @Value("${file-service.default-subfolder:pdfs}")
+    private String defaultSubfolder;
 
     private final FileStorageService storage;
     private final FileIdGenerator idGenerator;
@@ -52,7 +54,7 @@ public class PdfExtractionService {
      */
     @NonNull
     public String extractPages(@NonNull String sourceId, int start, int end) {
-        try (InputStream is = storage.getFileAsStream(sourceId, PDF_SUBFOLDER);
+        try (InputStream is = storage.getFileAsStream(sourceId, defaultSubfolder);
              PDDocument src = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(is));
              PDDocument dst = new PDDocument()
         ) {
@@ -69,7 +71,7 @@ public class PdfExtractionService {
 
             try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                 dst.save(baos);
-                storage.saveFileFromBytes(baos.toByteArray(), PDF_SUBFOLDER, newId);
+                storage.saveFileFromBytes(baos.toByteArray(), defaultSubfolder, newId);
             }
 
             log.info("✅ Extracted pages {}-{} from '{}' → '{}'",
@@ -114,7 +116,7 @@ public class PdfExtractionService {
     public InputStreamResource extractPagesDirect(@NonNull String sourceId,
                                                   int start,
                                                   int end) {
-        try (InputStream is = storage.getFileAsStream(sourceId, PDF_SUBFOLDER);
+        try (InputStream is = storage.getFileAsStream(sourceId, defaultSubfolder);
              PDDocument src = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(is));
              PDDocument dst = new PDDocument()
         ) {

@@ -3,71 +3,113 @@ package ru.otp.fileservice.service;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.stereotype.Component;
 
-import java.util.UUID;
+import java.security.SecureRandom;
+import java.text.Normalizer;
 
 /**
- * Генератор безопасных ID файлов на основе UUIDv4 суффикса.
+ * Генератор безопасных ID файлов в виде:
+ * normalizedFilename(<=40) + "__" + randomSuffix(12).
  *
- * <h3>🎯 Формат ID</h3>
- * <p>{@code originalFilename--uuid8}</p>
- *
- * <h3>📏 Характеристики</h3>
- * <ul>
- *   <li><b>Длина:</b> длина имени + 10 символов (-- + 8 uuid)</li>
- *   <li><b>Коллизия:</b> практически нулевая (UUIDv4 + имя)</li>
- *   <li><b>Детерминизм:</b> НЕТ (UUID случайный)</li>
- *   <li><b>Файл-система safe:</b> только ASCII символы</li>
- * </ul>
- *
- * <h3>💡 Примеры</h3>
- * <pre>
- * "invoice.pdf"           → "invoice.pdf--a1b2c3d4"
- * "договор №123.pdf"      → "договор №123.pdf--e5f6g7h8"
- * "Фото 2025.jpg"         → "Фото 2025.jpg--i9j0k1l2"
- * </pre>
- *
- * <h3>🔗 Интеграция</h3>
- * <pre>{@code
- * String safeId = uuidFileIdGenerator.generate(file.getOriginalFilename());
- * storage.saveOriginalFile(file, "pdfs", safeId);
- * }</pre>
- *
- * @author Senior Java Developer
- * @since 1.0
- * @see DatedPrefixKeyStrategy полные пути: pdfs/yyyy-MM-dd/safeId
+ * Примеры:
+ * "very-long-report-v3-final.pdf" ->
+ * "very-long-report-v3-final.pdf__a1B2c3D4e5F6"
  */
 @Component
 public class UuidFileIdGenerator implements FileIdGenerator {
 
-    /**
-     * Длина UUID суффикса (первые 8 символов из 36).
-     * Компромисс между уникальностью и читаемостью.
-     */
-    private static final int UUID_SUFFIX_LENGTH = 8;
+    private static final int MAX_NAME_LENGTH = 40;
+    private static final int RANDOM_SUFFIX_LENGTH = 12;
+    private static final String ID_SEPARATOR = "__";
 
-    /**
-     * Разделитель между именем файла и UUID.
-     * Двойной дефис визуально отделяет части ID.
-     */
-    private static final String ID_SEPARATOR = "--";
+    private static final String RANDOM_ALPHABET =
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
-    /**
-     * Генерирует уникальный safeId: filename--uuid8.
-     *
-     * <p><b>Гарантии:</b></p>
-     * <ul>
-     *   <li>Уникальность: UUIDv4 (2^96 пространство)</li>
-     *   <li>Детерминизм: НЕТ (случайный UUID)</li>
-     *   <li>Коллизия: &lt; 10^-18 при 1M файлов/день</li>
-     * </ul>
-     *
-     * @param originalFilename имя файла из HTTP запроса
-     * @return безопасный уникальный ID для MinIO
-     */
+    private final SecureRandom random = new SecureRandom();
+
     @Override
     @NotNull
     public String generate(@NotNull String originalFilename) {
-        String uuidSuffix = UUID.randomUUID().toString().substring(0, UUID_SUFFIX_LENGTH);
-        return originalFilename + ID_SEPARATOR + uuidSuffix;
+        if (originalFilename.isBlank()) {
+            throw new IllegalArgumentException("originalFilename must not be blank");
+        }
+
+        String normalized = normalizeFilename(originalFilename);
+        String truncated = truncateToMaxLength(normalized, MAX_NAME_LENGTH);
+        String randomSuffix = randomString(RANDOM_SUFFIX_LENGTH);
+
+        return truncated + ID_SEPARATOR + randomSuffix;
+    }
+
+    /**
+     * Нормализует имя файла: убирает «странные» символы, оставляет буквы/цифры/.-_ и пробел.
+     */
+    private String normalizeFilename(String filename) {
+        // NFKD нормализация (кириллица и диакритика будут приведены к базовому виду)
+        String nfkd = Normalizer.normalize(filename, Normalizer.Form.NFKD);
+
+        StringBuilder sb = new StringBuilder(nfkd.length());
+        for (int i = 0; i < nfkd.length(); i++) {
+            char c = nfkd.charAt(i);
+            if (isAllowedChar(c)) {
+                sb.append(c);
+            } else {
+                sb.append('_');
+            }
+        }
+
+        String cleaned = sb.toString().trim();
+        cleaned = cleaned.replaceAll("^[._ ]+", "").replaceAll("[._ ]+$", "");
+
+        return cleaned.isEmpty() ? "file" : cleaned;
+    }
+
+    /**
+     * Разрешённые символы в нормализованном имени файла.
+     * Остальные символы будут заменены на '_' в normalizeFilename.
+     */
+    private boolean isAllowedChar(char c) {
+        if (Character.isLetterOrDigit(c)) {
+            return true;
+        }
+        return c == '-' || c == '_' || c == '.' || c == ' ';
+    }
+
+    /**
+     * Обрезает имя до MAX_NAME_LENGTH, стараясь сохранить расширение.
+     */
+    private String truncateToMaxLength(String filename, int maxLength) {
+        if (filename.length() <= maxLength) {
+            return filename;
+        }
+
+        int dotIndex = filename.lastIndexOf('.');
+        if (dotIndex <= 0 || dotIndex == filename.length() - 1) {
+            // нет нормального расширения — просто режем справа
+            return filename.substring(0, maxLength);
+        }
+
+        String namePart = filename.substring(0, dotIndex);
+        String extPart = filename.substring(dotIndex); // включая точку
+
+        if (extPart.length() >= maxLength) {
+            // экстремальный случай: расширение почти всё занимает
+            return extPart.substring(0, maxLength);
+        }
+
+        int allowedNameLength = maxLength - extPart.length();
+        if (namePart.length() > allowedNameLength) {
+            namePart = namePart.substring(0, allowedNameLength);
+        }
+
+        return namePart + extPart;
+    }
+
+    private String randomString(int length) {
+        StringBuilder sb = new StringBuilder(length);
+        int n = RANDOM_ALPHABET.length();
+        for (int i = 0; i < length; i++) {
+            sb.append(RANDOM_ALPHABET.charAt(random.nextInt(n)));
+        }
+        return sb.toString();
     }
 }

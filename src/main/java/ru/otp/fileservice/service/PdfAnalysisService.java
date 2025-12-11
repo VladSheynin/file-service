@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.io.RandomAccessReadBuffer;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import ru.otp.fileservice.dto.PdfMetadata;
@@ -56,7 +57,8 @@ public class PdfAnalysisService {
     /**
      * Фиксированная поддиректория PDF файлов.
      */
-    private static final String PDF_SUBFOLDER = "pdfs";
+    @Value("${file-service.default-subfolder:pdfs}")
+    private String defaultSubfolder;
 
     /**
      * Хранилище для чтения PDF потоков.
@@ -94,7 +96,7 @@ public class PdfAnalysisService {
      */
     @NonNull
     public PdfMetadata analyze(@NonNull String safeId) {
-        try (InputStream pdfStream = storage.getFileAsStream(safeId, PDF_SUBFOLDER);
+        try (InputStream pdfStream = storage.getFileAsStream(safeId, defaultSubfolder);
              var document = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(pdfStream))) {
 
             // O(1) вызов — количество страниц кешируется в PDDocument

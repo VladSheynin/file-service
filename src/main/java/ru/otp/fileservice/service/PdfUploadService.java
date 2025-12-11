@@ -2,6 +2,7 @@ package ru.otp.fileservice.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -59,7 +60,8 @@ public class PdfUploadService {
      * Фиксированная поддиректория для PDF файлов.
      * Группирует все PDF отдельно от других типов файлов.
      */
-    private static final String PDF_SUBFOLDER = "pdfs";
+    @Value("${file-service.default-subfolder:pdfs}")
+    private String defaultSubfolder;
 
     /**
      * Хранилище MinIO/S3 для файлов.
@@ -118,7 +120,7 @@ public class PdfUploadService {
         String safeId = idGenerator.generate(originalFilename);
 
         // 3. Сохранение с dated путём (pdfs/yyyy-MM-dd/safeId.pdf)
-        storage.saveOriginalFile(file, PDF_SUBFOLDER, safeId);
+        storage.saveOriginalFile(file, defaultSubfolder, safeId);
 
         // 4. Бизнес-лог с метриками
         log.info("✅ PDF uploaded: '{}' → safeId: {} ({} bytes)",

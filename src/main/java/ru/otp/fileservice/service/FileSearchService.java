@@ -12,159 +12,119 @@ import ru.otp.fileservice.dto.StoredFileInfo;
 import ru.otp.fileservice.exception.FileStorageException;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Сервис поиска и листинга файлов в MinIO бакете.
- *
- * <p><b>Особенности:</b></p>
- * <ul>
- *   <li>Полнотекстовый поиск по имени файла (рекурсивно)</li>
- *   <li>Поиск по префиксу даты (subfolder/yyyy-MM-dd/)</li>
- *   <li>Ограничения maxKeys для предотвращения OutOfMemory</li>
- * </ul>
- *
- * <p><b>Производительность:</b></p>
- * <ul>
- *   <li>findFilesByNamePart: max 100 файлов</li>
- *   <li>findFilesByDay/listAllFiles: max 1000 файлов</li>
- * </ul>
- *
- * @author Senior Java Developer
- * @since 1.0
- * @see FileRetrievalService для чтения файлов
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileSearchService {
 
-    /**
-     * Клиент MinIO для операций listObjects.
-     */
     private final MinioClient minioClient;
-
-    /**
-     * Имя бакета для поиска.
-     */
     private final String bucket;
 
     /**
-     * Полнотекстовый поиск файлов по фрагменту имени (рекурсивно по всему бакету).
-     * <p>Ограничение: максимум 100 файлов для предотвращения блокировок.</p>
-     *
-     * @param namePart фрагмент имени (case-insensitive)
-     * @return список совпадающих файлов с метаданными
-     * @throws FileStorageException при ошибках доступа к MinIO
-     */
-    @NonNull
-    public List<StoredFileInfo> findFilesByNamePart(@NonNull String namePart) {
-        List<StoredFileInfo> results = new ArrayList<>();
-        try {
-            Iterable<Result<Item>> items = minioClient.listObjects(
-                    ListObjectsArgs.builder()
-                            .bucket(bucket)
-                            .recursive(true)
-                            .maxKeys(100)
-                            .build()
-            );
-
-            for (Result<Item> result : items) {
-                Item item = result.get();
-                String objectName = item.objectName();
-                String filename = objectName.substring(objectName.lastIndexOf('/') + 1);
-
-                if (filename.toLowerCase().contains(namePart.toLowerCase())) {
-                    String uploadedAt = item.lastModified() != null ? item.lastModified().toString() : null;
-                    results.add(new StoredFileInfo(filename, objectName, item.size(), uploadedAt));
-                }
-            }
-        } catch (Exception e) {
-            log.error("Search by name failed: {}", namePart, e);
-            throw new FileStorageException("Failed to search files by name: " + namePart, e);
-        }
-        return results;
-    }
-
-    /**
-     * Находит все файлы за конкретный день по префиксу subfolder/yyyy-MM-dd/.
-     *
-     * @param subfolder подпапка (например "raw")
-     * @param date точная дата поиска
-     * @return файлы только за указанную дату (max 1000)
-     * @throws FileStorageException при ошибках MinIO
-     */
-    @NonNull
-    public List<StoredFileInfo> findFilesByDay(@NonNull String subfolder, @NonNull LocalDate date) {
-        List<StoredFileInfo> results = new ArrayList<>();
-        String datePrefix = subfolder + "/" + date + "/";
-
-        log.info("Searching files in prefix: {}", datePrefix);
-        try {
-            Iterable<Result<Item>> items = minioClient.listObjects(
-                    ListObjectsArgs.builder()
-                            .bucket(bucket)
-                            .prefix(datePrefix)
-                            .recursive(false)
-                            .maxKeys(1000)
-                            .build()
-            );
-
-            for (Result<Item> result : items) {
-                Item item = result.get();
-                String objectName = item.objectName();
-                String filename = objectName.substring(objectName.lastIndexOf('/') + 1);
-                results.add(new StoredFileInfo(filename, objectName, item.size(), date.toString()));
-            }
-            log.info("Found {} files for date: {}", results.size(), date);
-        } catch (Exception e) {
-            log.error("Search by day failed for date: {}", date, e);
-            throw new FileStorageException("Failed to search files by day: " + date, e);
-        }
-        return results;
-    }
-
-    /**
-     * Возвращает все файлы в поддиректории (рекурсивно, max 1000 файлов).
-     *
-     * @param subfolder подпапка для листинга (например "raw/")
-     * @return список файлов с метаданными
-     * @throws FileStorageException при ошибках доступа
+     * Список всех файлов в подпапке (префикс subfolder/).
      */
     @NonNull
     public List<StoredFileInfo> listAllFiles(@NonNull String subfolder) {
-        List<StoredFileInfo> files = new ArrayList<>();
+        String prefix = subfolder.endsWith("/") ? subfolder : subfolder + "/";
+        return listByPrefix(prefix);
+    }
+
+    /**
+     * Файлы за конкретный день: subfolder/yyyy-MM-dd/.
+     */
+    @NonNull
+    public List<StoredFileInfo> findFilesByDay(@NonNull String subfolder,
+                                               @NonNull LocalDate date) {
+        String dateStr = date.format(DateTimeFormatter.ISO_DATE);
+        String prefix = (subfolder.endsWith("/") ? subfolder : subfolder + "/") + dateStr + "/";
+        return listByPrefix(prefix);
+    }
+
+    /**
+     * Поиск по части имени файла (хвост objectName) внутри всего бакета.
+     */
+    @NonNull
+    public List<StoredFileInfo> findFilesByNamePart(@NonNull String namePart) {
+        String lowered = namePart.toLowerCase();
+        List<StoredFileInfo> result = new ArrayList<>();
         try {
             Iterable<Result<Item>> items = minioClient.listObjects(
                     ListObjectsArgs.builder()
                             .bucket(bucket)
-                            .prefix(subfolder + "/")
                             .recursive(true)
-                            .maxKeys(1000)
                             .build()
             );
-
-            for (Result<Item> result : items) {
-                Item item = result.get();
-                String id = extractFileId(item.objectName());
-                String uploadedAt = item.lastModified() != null ? item.lastModified().toString() : null;
-                files.add(new StoredFileInfo(id, item.objectName(), item.size(), uploadedAt));
+            for (Result<Item> res : items) {
+                Item item = res.get();
+                String objectName = item.objectName();
+                String filename = extractFilename(objectName);
+                if (filename.toLowerCase().contains(lowered)) {
+                    result.add(new StoredFileInfo(
+                            filename,
+                            objectName,
+                            item.size(),
+                            extractUploadDate(objectName)
+                    ));
+                    if (result.size() >= 100) {
+                        break;
+                    }
+                }
             }
+            return result;
         } catch (Exception e) {
-            log.error("List files failed for subfolder: {}", subfolder, e);
-            throw new FileStorageException("Failed to list files: " + subfolder, e);
+            log.error("Error while searching files by namePart={}", namePart, e);
+            throw new FileStorageException("Failed to search files", e);
         }
-        return files;
     }
 
-    /**
-     * Извлекает ID файла из полного пути объекта (последний сегмент).
-     *
-     * @param objectName полный путь в бакете
-     * @return имя файла без пути
-     */
-    private String extractFileId(String objectName) {
-        return objectName.substring(objectName.lastIndexOf('/') + 1);
+    @NonNull
+    private List<StoredFileInfo> listByPrefix(@NonNull String prefix) {
+        List<StoredFileInfo> result = new ArrayList<>();
+        try {
+            Iterable<Result<Item>> items = minioClient.listObjects(
+                    ListObjectsArgs.builder()
+                            .bucket(bucket)
+                            .prefix(prefix)
+                            .recursive(true)
+                            .build()
+            );
+            for (Result<Item> res : items) {
+                Item item = res.get();
+                String objectName = item.objectName();
+                result.add(new StoredFileInfo(
+                        extractFilename(objectName),
+                        objectName,
+                        item.size(),
+                        extractUploadDate(objectName)
+                ));
+            }
+            return result;
+        } catch (Exception e) {
+            log.error("Error while listing files for prefix={}", prefix, e);
+            throw new FileStorageException("Failed to list files", e);
+        }
+    }
+
+    @NonNull
+    private String extractFilename(@NonNull String objectName) {
+        int idx = objectName.lastIndexOf('/');
+        return idx >= 0 ? objectName.substring(idx + 1) : objectName;
+    }
+
+    @NonNull
+    private String extractUploadDate(@NonNull String objectName) {
+        // Ожидаем формат subfolder/yyyy-MM-dd/...
+        String[] parts = objectName.split("/");
+        if (parts.length >= 3) {
+            return parts[1];
+        }
+        return "";
     }
 }

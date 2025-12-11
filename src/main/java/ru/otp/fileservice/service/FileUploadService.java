@@ -7,63 +7,80 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import ru.otp.fileservice.dto.UploadResponse;
 import ru.otp.fileservice.exception.UploadFailedException;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 /**
  * Сервис загрузки файлов в MinIO бакет.
  *
- * <p><b>Формат сохранения:</b> {@code subfolder/yyyy-MM-dd/safeId.pdf}</p>
- * <p><b>Поддерживаемые типы:</b> PDF (content-type: application/pdf)</p>
- *
- * <p><b>Использование:</b></p>
- * <pre>{@code
- * String safeId = fileIdGenerator.generate(originalFilename);
- * fileUploadService.saveOriginalFile(multipartFile, "raw", safeId);
- * }</pre>
- *
- * @author Senior Java Developer
- * @since 1.0
- * @see FileRetrievalService для чтения файлов
- * @see ObjectKeyStrategy для формирования путей
+ * Формат сохранения: {@code subfolder/yyyy-MM-dd/safeId}
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileUploadService {
 
-    /**
-     * Клиент MinIO для операций putObject.
-     */
     private final MinioClient minioClient;
-
-    /**
-     * Имя целевого бакета.
-     */
     private final String bucket;
-
-    /**
-     * Стратегия построения ключей объектов с датным префиксом.
-     */
     private final ObjectKeyStrategy keyStrategy;
+    private final FileIdGenerator fileIdGenerator;
 
     /**
-     * Сохраняет MultipartFile в MinIO с автоматическим формированием пути.
+     * Новый API: сохраняет MultipartFile и возвращает UploadResponse с objectName.
      *
-     * <p>Путь: {@code subfolder/yyyy-MM-dd/safeId}</p>
-     *
-     * @param file MultipartFile из HTTP запроса
-     * @param subfolder подпапка бакета ("raw", "processed")
-     * @param safeId уникальный безопасный идентификатор (UUID)
-     * @return safeId (для совместимости с интерфейсом)
-     * @throws UploadFailedException при ошибках MinIO или IO
-     * @throws IllegalStateException если файл пустой
+     * @param file      файл из HTTP‑запроса
+     * @param subfolder подпапка бакета
+     * @return DTO с ID и базовой метаинформацией
      */
     @NonNull
-    public String saveOriginalFile(@NonNull MultipartFile file, @NonNull String subfolder, @NonNull String safeId) {
+    public UploadResponse storeFile(@NonNull MultipartFile file,
+                                    @NonNull String subfolder) {
+        if (file.isEmpty()) {
+            throw new IllegalStateException("File is empty");
+        }
+
+        String originalFilename = file.getOriginalFilename();
+        String safeId = fileIdGenerator.generate(originalFilename);
+        String objectName = keyStrategy.buildDated(subfolder, safeId, LocalDate.now());
+
+        log.info("Saving file: safeId={} -> objectName={}", safeId, objectName);
+
+        try (InputStream is = file.getInputStream()) {
+            minioClient.putObject(
+                    PutObjectArgs.builder()
+                            .bucket(bucket)
+                            .object(objectName)
+                            .stream(is, file.getSize(), -1)
+                            .contentType(file.getContentType() != null
+                                    ? file.getContentType()
+                                    : "application/octet-stream")
+                            .build()
+            );
+
+            log.debug("File saved successfully to {}", objectName);
+            String uploadDate = LocalDate.now().format(DateTimeFormatter.ISO_DATE);
+
+            return new UploadResponse(
+                    safeId,
+                    originalFilename,
+                    file.getSize(),
+                    uploadDate
+            );
+        } catch (Exception e) {
+            log.error("MinIO save failed for object={}", objectName, e);
+            throw new UploadFailedException(safeId, e);
+        }
+    }
+
+    @NonNull
+    public String saveOriginalFile(@NonNull MultipartFile file,
+                                   @NonNull String subfolder,
+                                   @NonNull String safeId) {
         String objectName = keyStrategy.buildDated(subfolder, safeId, LocalDate.now());
         log.info("Saving file: id={} -> objectName={}", safeId, objectName);
 
@@ -84,19 +101,9 @@ public class FileUploadService {
         }
     }
 
-    /**
-     * Сохраняет массив байт как файл в MinIO.
-     *
-     * <p>Используется для сохранения обработанных/генерированных файлов.
-     * Путь формируется аналогично: {@code subfolder/yyyy-MM-dd/safeId}</p>
-     *
-     * @param fileBytes байты файла (PDF и др.)
-     * @param subfolder подпапка бакета
-     * @param safeId уникальный идентификатор
-     * @throws UploadFailedException при ошибках MinIO
-     * @throws IllegalArgumentException если fileBytes пустой
-     */
-    public void saveFileFromBytes(@NonNull byte[] fileBytes, @NonNull String subfolder, @NonNull String safeId) {
+    public void saveFileFromBytes(@NonNull byte[] fileBytes,
+                                  @NonNull String subfolder,
+                                  @NonNull String safeId) {
         String objectName = keyStrategy.buildDated(subfolder, safeId, LocalDate.now());
         log.debug("Saving bytes to: {}", objectName);
 

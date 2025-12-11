@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
@@ -18,7 +19,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import ru.otp.fileservice.dto.*;
+import ru.otp.fileservice.dto.StoredFileInfo;
+import ru.otp.fileservice.dto.UploadResponse;
 import ru.otp.fileservice.exception.FileNotFoundException;
 import ru.otp.fileservice.exception.InvalidFilenameException;
 import ru.otp.fileservice.exception.InvalidParameterException;
@@ -30,167 +32,140 @@ import java.util.List;
 
 /**
  * REST‑контроллер для базовых операций с файлами.
- * <p>
+ *
  * Отвечает только за:
- * <ul>
- *     <li>загрузку файла;</li>
- *     <li>скачивание файла;</li>
- *     <li>получение списка файлов;</li>
- *     <li>поиск по фрагменту имени;</li>
- *     <li>поиск по дате.</li>
- * </ul>
- * Вся бизнес‑логика делегирована в {@link FileStorageFacade}, а маппинг
- * исключений в HTTP‑ответы выполняет {@code GlobalExceptionHandler}.
+ * - приём/валидацию HTTP‑параметров;
+ * - делегирование бизнес‑логики фасаду {@link FileStorageFacade};
+ * - формирование корректных HTTP‑ответов/кодов ошибок.
+ *
+ * В качестве идентификатора файла используется {@code objectName} (полный путь в MinIO).
  */
 @RestController
 @RequestMapping("/api/files")
-@Slf4j
 @RequiredArgsConstructor
+@Slf4j
 @Validated
-@Tag(name = "Files", description = "Базовые операции с файлами в хранилище")
+@Tag(name = "File API", description = "Базовые операции с файлами в хранилище")
 public class FileController {
 
-    /**
-     * Фасад файлового домена.
-     */
     private final FileStorageFacade fileStorageFacade;
 
-    /**
-     * Подпапка по умолчанию, используемая при отсутствии параметра subfolder.
-     */
-    private static final String DEFAULT_SUBFOLDER = "pdfs";
+    @Value("${file-service.default-subfolder:pdfs}")
+    private String defaultSubfolder;
 
-    /**
-     * Загружает файл в файловое хранилище.
-     *
-     * @param file      файл для загрузки
-     * @param subfolder подпапка (логическая директория) в бакете
-     * @return результат операции загрузки
-     * @throws InvalidFilenameException при пустом файле или некорректном имени
-     * @throws UploadFailedException    при сбое записи в хранилище
-     */
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Загрузить файл в хранилище")
+    private String resolveSubfolder(String subfolder) {
+        return (subfolder == null || subfolder.isBlank()) ? defaultSubfolder : subfolder;
+    }
+
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(
+            summary = "Загрузить файл",
+            description = "Загружает произвольный файл в указанную (или дефолтную) подпапку бакета " +
+                    "и возвращает objectName для дальнейших операций."
+    )
     @ApiResponses({
-            @ApiResponse(
-                    responseCode = "200",
-                    description = "Файл успешно загружен",
-                    content = @Content(schema = @Schema(implementation = UploadResponse.class))
-            ),
-            @ApiResponse(
-                    responseCode = "400",
-                    description = "Некорректный файл или имя файла"
-            ),
-            @ApiResponse(
-                    responseCode = "500",
-                    description = "Ошибка файлового хранилища"
-            )
+            @ApiResponse(responseCode = "200", description = "Файл успешно загружен",
+                    content = @Content(schema = @Schema(implementation = UploadResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Некорректное имя файла или пустое содержимое"),
+            @ApiResponse(responseCode = "500", description = "Ошибка при сохранении файла")
     })
     public ResponseEntity<UploadResponse> uploadFile(
             @Parameter(description = "Файл для загрузки", required = true)
             @RequestPart("file") MultipartFile file,
-            @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder
+            @Parameter(description = "Логическая подпапка в бакете (опционально)")
+            @RequestParam(name = "subfolder", required = false) String subfolder
     ) {
-        UploadResponse response = fileStorageFacade.uploadFile(file, subfolder);
-        log.info("File uploaded: id='{}', original='{}', subfolder='{}'",
-                response.id(), response.originalFilename(), response.subfolder());
-        return ResponseEntity.ok(response);
+        String effectiveSubfolder = resolveSubfolder(subfolder);
+
+        try {
+            UploadResponse response = fileStorageFacade.upload(file, effectiveSubfolder);
+            log.info("File uploaded: id={}, original='{}', subfolder={}",
+                    response.id(), response.originalFilename(), response.subfolder());
+            return ResponseEntity.ok(response);
+        } catch (InvalidFilenameException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Failed to upload file", e);
+            throw new UploadFailedException("Failed to upload file", e);
+        }
     }
 
-    /**
-     * Скачивает файл из хранилища по его идентификатору.
-     *
-     * @param id        идентификатор файла
-     * @param subfolder подпапка в бакете
-     * @return HTTP‑ответ с содержимым файла
-     * @throws FileNotFoundException если файл не найден
-     */
-    @GetMapping("/{id}/download")
-    @Operation(summary = "Скачать файл из хранилища")
+    @GetMapping("/download")
+    @Operation(
+            summary = "Скачать файл по objectName",
+            description = "Отдаёт содержимое файла по полному идентификатору objectName (путь + имя)."
+    )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Файл успешно скачан"),
+            @ApiResponse(responseCode = "200", description = "Файл найден и отправлен"),
             @ApiResponse(responseCode = "404", description = "Файл не найден")
     })
     public ResponseEntity<InputStreamResource> downloadFile(
-            @PathVariable String id,
-            @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder
+            @RequestParam @NotBlank String objectName
     ) {
-        log.info("Downloading file: id='{}', subfolder='{}'", id, subfolder);
+        try {
+            FileStorageFacade.DownloadDescriptor descriptor = fileStorageFacade.download(objectName);
 
-        FileStorageFacade.DownloadDescriptor descriptor =
-                fileStorageFacade.download(id, subfolder);
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"" + descriptor.filename() + "\"")
-                .contentType(descriptor.mediaType())
-                .body(descriptor.resource());
+            return ResponseEntity.ok()
+                    .contentType(descriptor.mediaType())
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"" + descriptor.filename() + "\"")
+                    .body(descriptor.resource());
+        } catch (FileNotFoundException e) {
+            throw e;
+        }
     }
 
-    /**
-     * Возвращает список всех файлов в указанной подпапке.
-     *
-     * @param subfolder подпапка в бакете
-     * @return список файлов
-     * @throws InvalidParameterException при некорректном значении подпапки
-     */
-    @GetMapping
-    @Operation(summary = "Получить список всех файлов")
+    @GetMapping("/list")
+    @Operation(
+            summary = "Список файлов в подпапке",
+            description = "Возвращает список файлов в указанной (или дефолтной) подпапке. Каждый элемент содержит objectName."
+    )
     @ApiResponse(
             responseCode = "200",
-            description = "Список файлов успешно получен",
+            description = "Список файлов",
             content = @Content(schema = @Schema(implementation = StoredFileInfo.class))
     )
     public ResponseEntity<List<StoredFileInfo>> listFiles(
-            @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder
+            @RequestParam(name = "subfolder", required = false) String subfolder
     ) {
-        log.info("Listing files in subfolder='{}'", subfolder);
-        List<StoredFileInfo> files = fileStorageFacade.listFiles(subfolder);
+        String effectiveSubfolder = resolveSubfolder(subfolder);
+        List<StoredFileInfo> files = fileStorageFacade.listFiles(effectiveSubfolder);
         return ResponseEntity.ok(files);
     }
 
-    /**
-     * Выполняет поиск файлов по фрагменту имени.
-     *
-     * @param namePart фрагмент имени файла
-     * @return результат поиска
-     */
+    @GetMapping("/by-date")
+    @Operation(
+            summary = "Список файлов по дате",
+            description = "Возвращает файлы, загруженные в указанную дату, в рамках указанной (или дефолтной) подпапки."
+    )
+    public ResponseEntity<List<StoredFileInfo>> listFilesByDate(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate uploadDate,
+            @RequestParam(name = "subfolder", required = false) String subfolder
+    ) {
+        if (uploadDate == null) {
+            throw new InvalidParameterException("uploadDate must not be null");
+        }
+        String effectiveSubfolder = resolveSubfolder(subfolder);
+        List<StoredFileInfo> files = fileStorageFacade.listFilesByDate(uploadDate, effectiveSubfolder);
+        return ResponseEntity.ok(files);
+    }
+
     @GetMapping("/search/name")
-    @Operation(summary = "Найти файлы по части имени")
+    @Operation(
+            summary = "Найти файлы по части имени",
+            description = "Ищет файлы по части человекочитаемого имени и возвращает их с полными objectName."
+    )
     @ApiResponse(
             responseCode = "200",
             description = "Список файлов по маске имени",
             content = @Content(schema = @Schema(implementation = StoredFileInfo.class))
     )
     public ResponseEntity<List<StoredFileInfo>> searchByName(
-            @RequestParam @NotBlank String namePart
+            @RequestParam @NotBlank String namePart,
+            @RequestParam(name = "subfolder", required = false) String subfolder
     ) {
-        log.info("Searching files by name fragment='{}'", namePart);
-        List<StoredFileInfo> response = fileStorageFacade.searchByName(namePart);
-        return ResponseEntity.ok(response);
-    }
-
-    /**
-     * Выполняет поиск файлов по дате (используя датный префикс пути).
-     *
-     * @param date      дата в формате ISO (yyyy-MM-dd)
-     * @param subfolder подпапка в бакете
-     * @return результат поиска
-     */
-    @GetMapping("/search/day")
-    @Operation(summary = "Найти файлы по дате (yyyy-MM-dd)")
-    @ApiResponse(
-            responseCode = "200",
-            description = "Список файлов за указанную дату",
-            content = @Content(schema = @Schema(implementation = StoredFileInfo.class))
-    )
-    public ResponseEntity<List<StoredFileInfo>> searchByDay(
-            @RequestParam
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(defaultValue = DEFAULT_SUBFOLDER) String subfolder
-    ) {
-        log.info("Searching files by date='{}', subfolder='{}'", date, subfolder);
-        List<StoredFileInfo> response = fileStorageFacade.searchByDay(date, subfolder);
-        return ResponseEntity.ok(response);
+        String effectiveSubfolder = resolveSubfolder(subfolder);
+        List<StoredFileInfo> files = fileStorageFacade.searchByName(namePart, effectiveSubfolder);
+        return ResponseEntity.ok(files);
     }
 }
