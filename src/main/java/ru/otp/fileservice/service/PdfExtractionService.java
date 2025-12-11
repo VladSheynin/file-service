@@ -19,11 +19,25 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
 /**
- * Сервис извлечения страниц из PDF документов.
- * <p>
- * Отвечает только за работу с PDFBox (чтение документа, копирование страниц,
- * формирование нового PDF) и взаимодействие с {@link FileStorageService}.
- * Не содержит HTTP‑логики и не управляет контроллерами.
+ * Сервис извлечения страниц из PDF‑документов.
+ *
+ * <p>Отвечает за:</p>
+ * <ul>
+ *   <li>чтение исходного PDF из файлового хранилища;</li>
+ *   <li>проверку корректности диапазона страниц;</li>
+ *   <li>формирование нового PDF‑документа с выбранными страницами;</li>
+ *   <li>сохранение сформированного документа в хранилище или возврат его в виде потока.</li>
+ * </ul>
+ *
+ * <p>Не выполняет:</p>
+ * <ul>
+ *   <li>управление HTTP‑ответами и контроллерами;</li>
+ *   <li>поиск файлов и управление структурами путей в хранилище;</li>
+ *   <li>валидацию бизнес‑ограничений (например, максимальное количество страниц для операции).</li>
+ * </ul>
+ *
+ * <p>Работает поверх {@link FileStorageService} и библиотеки PDFBox, не завязан на конкретную
+ * реализацию хранилища (MinIO/S3 и т.п.).</p>
  */
 @Slf4j
 @Service
@@ -31,26 +45,45 @@ import java.io.InputStream;
 public class PdfExtractionService {
 
     /**
-     * Подпапка файлового хранилища, в которой лежат PDF документы.
+     * Подпапка файлового хранилища, в которой по умолчанию расположены PDF‑документы.
      */
     @Value("${file-service.default-subfolder:pdfs}")
     private String defaultSubfolder;
 
+    /**
+     * Сервис файлового хранилища для чтения и записи PDF‑файлов.
+     */
     private final FileStorageService storage;
+
+    /**
+     * Генератор безопасных идентификаторов для новых PDF‑файлов.
+     */
     private final FileIdGenerator idGenerator;
 
     /**
-     * Извлекает диапазон страниц из исходного PDF и сохраняет его как новый PDF файл
+     * Извлекает диапазон страниц из исходного PDF и сохраняет его как новый PDF‑файл
      * в файловом хранилище.
      *
-     * @param sourceId идентификатор исходного PDF
-     * @param start    первая страница (1-based)
-     * @param end      последняя страница (1-based, inclusive)
+     * <p>Алгоритм работы:</p>
+     * <ol>
+     *   <li>чтение исходного PDF по {@code sourceId} из {@link FileStorageService};</li>
+     *   <li>загрузка документа через PDFBox {@link Loader#loadPDF(org.apache.pdfbox.io.RandomAccessRead)};</li>
+     *   <li>валидация диапазона страниц методом {@link #validateRange(int, int, int)};</li>
+     *   <li>создание нового {@link PDDocument} и добавление в него выбранных страниц;</li>
+     *   <li>сохранение нового документа в байтовый массив и запись в хранилище;</li>
+     *   <li>возврат идентификатора нового PDF.</li>
+     * </ol>
+     *
+     * <p>Страницы исходного документа копируются в новый {@link PDDocument}, исходный PDF не изменяется.</p>
+     *
+     * @param sourceId идентификатор исходного PDF в хранилище
+     * @param start    первая страница (нумерация с 1)
+     * @param end      последняя страница (нумерация с 1, включительно)
      * @return идентификатор нового PDF с извлечёнными страницами
      *
      * @throws FileNotFoundException     если исходный PDF не найден в хранилище
      * @throws InvalidPageRangeException если диапазон страниц некорректен
-     * @throws PdfProcessingException    при ошибках PDFBox или IO
+     * @throws PdfProcessingException    при ошибках PDFBox или ввода‑вывода
      */
     @NonNull
     public String extractPages(@NonNull String sourceId, int start, int end) {
@@ -74,21 +107,19 @@ public class PdfExtractionService {
                 storage.saveFileFromBytes(baos.toByteArray(), defaultSubfolder, newId);
             }
 
-            log.info("✅ Extracted pages {}-{} from '{}' → '{}'",
+            log.info("Extracted pages {}-{} from '{}' into new document '{}'",
                     start, end, sourceId, newId);
             return newId;
 
         } catch (FileNotFoundException e) {
-            // даём GlobalExceptionHandler вернуть 404 FILE_NOT_FOUND
             log.info("Source PDF not found for extraction: id='{}'", sourceId);
             throw e;
         } catch (InvalidPageRangeException e) {
-            // бизнес‑ошибка, маппится в 400 INVALID_PAGE_RANGE
             log.warn("Invalid page range {}-{} for '{}': {}",
                     start, end, sourceId, e.getMessage());
             throw e;
         } catch (Exception e) {
-            log.error("❌ Failed to extract pages {}-{} from '{}'",
+            log.error("Failed to extract pages {}-{} from '{}'",
                     start, end, sourceId, e);
             throw new PdfProcessingException(
                     "Failed to extract pages " + start + "-" + end + " from " + sourceId,
@@ -98,19 +129,23 @@ public class PdfExtractionService {
     }
 
     /**
-     * Извлекает диапазон страниц и возвращает его как поток для HTTP‑скачивания.
-     * <p>
-     * Весь диапазон загружается в память, поэтому рекомендуется ограничивать
-     * количество страниц (например, до 50) на уровне контроллера/конфигурации.
+     * Извлекает диапазон страниц и возвращает его как поток для последующей передачи клиенту.
      *
-     * @param sourceId идентификатор исходного PDF
-     * @param start    первая страница (1-based)
-     * @param end      последняя страница (1-based, inclusive)
-     * @return ресурс, готовый для передачи в {@code ResponseEntity}
+     * <p>Полный диапазон страниц формируется в новый PDF‑документ, который сохраняется
+     * в буфер памяти и возвращается в виде {@link InputStreamResource}. Для крупных документов
+     * и больших диапазонов страниц рекомендуется ограничивать размер диапазона на уровне
+     * контроллера или конфигурации.</p>
+     *
+     * <p>Страницы исходного документа копируются в новый {@link PDDocument}, исходный PDF не изменяется.</p>
+     *
+     * @param sourceId идентификатор исходного PDF в хранилище
+     * @param start    первая страница (нумерация с 1)
+     * @param end      последняя страница (нумерация с 1, включительно)
+     * @return ресурс, содержащий новый PDF‑документ с выбранными страницами
      *
      * @throws FileNotFoundException     если исходный PDF не найден в хранилище
      * @throws InvalidPageRangeException если диапазон страниц некорректен
-     * @throws PdfProcessingException    при ошибках PDFBox или IO
+     * @throws PdfProcessingException    при ошибках PDFBox или ввода‑вывода
      */
     @NonNull
     public InputStreamResource extractPagesDirect(@NonNull String sourceId,
@@ -128,7 +163,7 @@ public class PdfExtractionService {
 
             try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                 dst.save(baos);
-                log.debug("Stream prepared: pages {}-{} from '{}' ({} bytes)",
+                log.debug("Prepared in‑memory PDF for pages {}-{} from '{}' ({} bytes)",
                         start, end, sourceId, baos.size());
                 return new InputStreamResource(new ByteArrayInputStream(baos.toByteArray()));
             }
@@ -141,7 +176,7 @@ public class PdfExtractionService {
                     start, end, sourceId, e.getMessage());
             throw e;
         } catch (Exception e) {
-            log.error("❌ Failed to stream pages {}-{} from '{}'",
+            log.error("Failed to stream pages {}-{} from '{}'",
                     start, end, sourceId, e);
             throw new PdfProcessingException(
                     "Failed to stream pages " + start + "-" + end + " from " + sourceId,
@@ -151,10 +186,17 @@ public class PdfExtractionService {
     }
 
     /**
-     * Валидация диапазона страниц (1-based indexing).
+     * Проверяет корректность диапазона страниц (1‑based индексация).
      *
-     * @param start          первая страница (1-based)
-     * @param end            последняя страница (1-based, inclusive)
+     * <p>Диапазон считается некорректным, если:</p>
+     * <ul>
+     *   <li>{@code start < 1} или {@code end < 1};</li>
+     *   <li>{@code start > end};</li>
+     *   <li>{@code end > totalPageCount}.</li>
+     * </ul>
+     *
+     * @param start          первая страница (1‑based)
+     * @param end            последняя страница (1‑based, включительно)
      * @param totalPageCount общее количество страниц в документе
      *
      * @throws InvalidPageRangeException если диапазон выходит за пределы документа

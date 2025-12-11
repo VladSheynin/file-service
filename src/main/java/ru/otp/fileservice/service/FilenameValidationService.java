@@ -8,7 +8,7 @@ import ru.otp.fileservice.exception.InvalidFilenameException;
 import java.util.regex.Pattern;
 
 /**
- * Сервис валидации и санитизации имен файлов для безопасного хранения в MinIO/S3.
+ * Сервис валидации имен файлов для безопасного хранения в MinIO/S3.
  *
  * <p><b>Запрещенные символы:</b> {@code / \ : * ? " < > | # % & + = @ [ ] <пробел>}</p>
  * <p><b>Разрешенные:</b> a-z A-Z 0-9 . _ -</p>
@@ -17,7 +17,6 @@ import java.util.regex.Pattern;
  * <pre>
  * validate("invoice.pdf")         → OK
  * validate("file name.pdf")       → InvalidFilenameException (пробел)
- * sanitize("инвойс №123.pdf")     → "invoyis_123.pdf"
  * </pre>
  *
  * <p>Используется перед сохранением в FileStorageService для предотвращения ошибок MinIO.</p>

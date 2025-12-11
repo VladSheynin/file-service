@@ -18,6 +18,27 @@ import java.util.List;
 
 /**
  * Сервис поиска и листинга файлов в MinIO бакете.
+ *
+ * <p><b>Формат ключей (objectName)</b></p>
+ * <p>Ожидается, что объекты хранятся по схеме:</p>
+ * <ul>
+ *   <li>{@code subfolder/filename} — legacy-формат без дат;</li>
+ *   <li>{@code subfolder/yyyy-MM-dd/filename} — новый датированный формат,
+ *   где {@code yyyy-MM-dd} — дата загрузки или бизнес-дата в формате ISO.</li>
+ * </ul>
+ *
+ * <p>Методы, использующие дату, корректно работают только для объектов,
+ * чьи ключи соответствуют датированному формату.</p>
+ *
+ * <p><b>Поиск по части имени</b></p>
+ * <p>Метод {@link #findFilesByNamePart(String)} просматривает весь бакет
+ * (recursive listing) и фильтрует объекты по части имени файла в памяти.
+ * Это решение не масштабируется для очень больших бакетов и
+ * при росте данных рекомендуется использовать внешний индекс
+ * (БД/поисковый движок) для построения поисковых запросов.</p>
+ *
+ * <p>Кроме того, {@code findFilesByNamePart} ограничивает результат первыми 100 совпадениями,
+ * чтобы защититься от чрезмерного объёма ответа.</p>
  */
 @Slf4j
 @Service
@@ -28,7 +49,14 @@ public class FileSearchService {
     private final String bucket;
 
     /**
-     * Список всех файлов в подпапке (префикс subfolder/).
+     * Список всех файлов в подпапке (префикс {@code subfolder/}).
+     *
+     * <p>Префикс формируется как {@code subfolder + "/"} (если завершающий слэш отсутствует),
+     * после чего выполняется рекурсивный листинг объектов с этим префиксом.</p>
+     *
+     * @param subfolder логическая подпапка (префикс) внутри бакета
+     * @return список файлов с информацией о размере и дате (если она зашита в ключе)
+     * @throws FileStorageException при ошибках MinIO/listObjects
      */
     @NonNull
     public List<StoredFileInfo> listAllFiles(@NonNull String subfolder) {
@@ -37,7 +65,15 @@ public class FileSearchService {
     }
 
     /**
-     * Файлы за конкретный день: subfolder/yyyy-MM-dd/.
+     * Файлы за конкретный день: {@code subfolder/yyyy-MM-dd/}.
+     *
+     * <p>Использует датированный формат ключей: {@code subfolder/yyyy-MM-dd/filename}.
+     * Дата форматируется в ISO-формате {@link DateTimeFormatter#ISO_DATE} ({@code yyyy-MM-dd}).</p>
+     *
+     * @param subfolder логическая подпапка внутри бакета
+     * @param date      дата, по которой отфильтровываются файлы (часть префикса)
+     * @return список файлов для указанной даты
+     * @throws FileStorageException при ошибках MinIO/listObjects
      */
     @NonNull
     public List<StoredFileInfo> findFilesByDay(@NonNull String subfolder,
@@ -48,7 +84,17 @@ public class FileSearchService {
     }
 
     /**
-     * Поиск по части имени файла (хвост objectName) внутри всего бакета.
+     * Поиск по части имени файла (хвост {@code objectName}) внутри всего бакета.
+     *
+     * <p>Реализован через полный рекурсивный обход бакета с последующей фильтрацией
+     * имени файла в памяти, поэтому плохо масштабируется для очень больших объёмов данных.</p>
+     *
+     * <p>Метод возвращает не более 100 найденных элементов (soft limit),
+     * чтобы ограничить размер результата и время обработки.</p>
+     *
+     * @param namePart фрагмент имени файла (без учёта регистра)
+     * @return список файлов, у которых имя содержит указанный фрагмент (максимум 100 элементов)
+     * @throws FileStorageException при ошибках MinIO/listObjects
      */
     @NonNull
     public List<StoredFileInfo> findFilesByNamePart(@NonNull String namePart) {
@@ -72,6 +118,7 @@ public class FileSearchService {
                             item.size(),
                             extractUploadDate(objectName)
                     ));
+                    // Ограничение на размер результата: не более 100 элементов
                     if (result.size() >= 100) {
                         break;
                     }
@@ -84,6 +131,16 @@ public class FileSearchService {
         }
     }
 
+    /**
+     * Внутренний метод листинга по префиксу {@code prefix}.
+     *
+     * <p>Использует рекурсивный листинг объектов MinIO по заданному префиксу и
+     * строит {@link StoredFileInfo}, извлекая имя файла и дату (если она встроена в ключ).</p>
+     *
+     * @param prefix префикс (например, {@code subfolder/} или {@code subfolder/yyyy-MM-dd/})
+     * @return список файлов под указанным префиксом
+     * @throws FileStorageException при ошибках MinIO/listObjects
+     */
     @NonNull
     private List<StoredFileInfo> listByPrefix(@NonNull String prefix) {
         List<StoredFileInfo> result = new ArrayList<>();
@@ -112,12 +169,31 @@ public class FileSearchService {
         }
     }
 
+    /**
+     * Извлекает имя файла из {@code objectName}.
+     *
+     * <p>Имя файла определяется как часть после последнего символа {@code '/'}.
+     * Если слеша нет, возвращается весь {@code objectName}.</p>
+     */
     @NonNull
     private String extractFilename(@NonNull String objectName) {
         int idx = objectName.lastIndexOf('/');
         return idx >= 0 ? objectName.substring(idx + 1) : objectName;
     }
 
+    /**
+     * Извлекает строковое представление даты загрузки из {@code objectName}.
+     *
+     * <p>Ожидаемый формат ключа: {@code subfolder/yyyy-MM-dd/filename}.</p>
+     * <p>В этом случае метод возвращает элемент {@code parts[1]} (то есть {@code yyyy-MM-dd}).</p>
+     *
+     * <p>Если ключ не соответствует ожидаемой структуре (меньше трёх сегментов),
+     * возвращается пустая строка. Валидация формата даты не выполняется и
+     * ответственность за корректность структуры ключей лежит на стратегии их формирования.</p>
+     *
+     * @param objectName полный ключ объекта
+     * @return дата в виде строки {@code yyyy-MM-dd} или пустая строка, если определить дату невозможно
+     */
     @NonNull
     private String extractUploadDate(@NonNull String objectName) {
         // Ожидаем формат subfolder/yyyy-MM-dd/...

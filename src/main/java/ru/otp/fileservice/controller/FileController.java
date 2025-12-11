@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import ru.otp.fileservice.dto.StoredFileInfo;
 import ru.otp.fileservice.dto.UploadResponse;
-import ru.otp.fileservice.exception.FileNotFoundException;
 import ru.otp.fileservice.exception.InvalidFilenameException;
 import ru.otp.fileservice.exception.InvalidParameterException;
 import ru.otp.fileservice.exception.UploadFailedException;
@@ -32,12 +31,10 @@ import java.util.List;
 
 /**
  * REST‑контроллер для базовых операций с файлами.
- *
  * Отвечает только за:
  * - приём/валидацию HTTP‑параметров;
  * - делегирование бизнес‑логики фасаду {@link FileStorageFacade};
  * - формирование корректных HTTP‑ответов/кодов ошибок.
- *
  * В качестве идентификатора файла используется {@code objectName} (полный путь в MinIO).
  */
 @RestController
@@ -53,6 +50,13 @@ public class FileController {
     @Value("${file-service.default-subfolder:pdfs}")
     private String defaultSubfolder;
 
+    /**
+     * Определяет фактическую подпапку для операций с файлами.
+     * Если значение не передано или состоит только из пробелов, используется дефолтная подпапка {@link #defaultSubfolder}.
+     *
+     * @param subfolder логическая подпапка, переданная клиентом (может быть {@code null} или пустой)
+     * @return фактическое имя подпапки, гарантированно непустое
+     */
     private String resolveSubfolder(String subfolder) {
         return (subfolder == null || subfolder.isBlank()) ? defaultSubfolder : subfolder;
     }
@@ -102,17 +106,13 @@ public class FileController {
     public ResponseEntity<InputStreamResource> downloadFile(
             @RequestParam @NotBlank String objectName
     ) {
-        try {
-            FileStorageFacade.DownloadDescriptor descriptor = fileStorageFacade.download(objectName);
+        FileStorageFacade.DownloadDescriptor descriptor = fileStorageFacade.download(objectName);
 
-            return ResponseEntity.ok()
-                    .contentType(descriptor.mediaType())
-                    .header(HttpHeaders.CONTENT_DISPOSITION,
-                            "attachment; filename=\"" + descriptor.filename() + "\"")
-                    .body(descriptor.resource());
-        } catch (FileNotFoundException e) {
-            throw e;
-        }
+        return ResponseEntity.ok()
+                .contentType(descriptor.mediaType())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + descriptor.filename() + "\"")
+                .body(descriptor.resource());
     }
 
     @GetMapping("/list")
@@ -136,10 +136,16 @@ public class FileController {
     @GetMapping("/by-date")
     @Operation(
             summary = "Список файлов по дате",
-            description = "Возвращает файлы, загруженные в указанную дату, в рамках указанной (или дефолтной) подпапки."
+            description = "Возвращает файлы, загруженные в указанную дату, в рамках указанной (или дефолтной) подпапки. " +
+                    "Дата передаётся в формате ISO (yyyy-MM-dd)."
     )
     public ResponseEntity<List<StoredFileInfo>> listFilesByDate(
+            @Parameter(
+                    description = "Дата загрузки файлов в формате ISO (yyyy-MM-dd)",
+                    example = "2025-12-11"
+            )
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate uploadDate,
+            @Parameter(description = "Логическая подпапка в бакете (опционально)")
             @RequestParam(name = "subfolder", required = false) String subfolder
     ) {
         if (uploadDate == null) {

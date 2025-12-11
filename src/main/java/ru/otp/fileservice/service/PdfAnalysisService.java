@@ -13,41 +13,27 @@ import ru.otp.fileservice.exception.PdfNotFoundException;
 import java.io.InputStream;
 
 /**
- * Сервис анализа метаданных PDF документов (только чтение).
+ * Сервис анализа метаданных PDF‑документов (только чтение).
  *
- * <h3>🎯 SRP Фокус</h3>
- * <p><b>Только:</b> подсчёт страниц + валидация PDF структуры</p>
- * <p><b>Не делает:</b> загрузку, извлечение, поиск, манипуляции</p>
- *
- * <h3>📊 Возвращаемые метаданные</h3>
+ * <p>Отвечает за:</p>
  * <ul>
- *   <li>{@code safeId} — идентификатор в хранилище</li>
- *   <li>{@code totalPages} — точное количество страниц</li>
+ *   <li>получение PDF по идентификатору из файлового хранилища;</li>
+ *   <li>проверку базовой корректности структуры PDF;</li>
+ *   <li>определение общего количества страниц документа.</li>
  * </ul>
  *
- * <h3>🔍 Технические детали</h3>
+ * <p>Не выполняет:</p>
  * <ul>
- *   <li>PDFBox Loader (быстрое чтение без полной загрузки)</li>
- *   <li>try-with-resources (гарантия закрытия PDDocument)</li>
- *   <li>RandomAccessReadBuffer (эффективное чтение stream)</li>
+ *   <li>загрузку/сохранение PDF в хранилище;</li>
+ *   <li>поиск файлов и работу с путями/подпапками;</li>
+ *   <li>извлечение, модификацию или сжатие страниц.</li>
  * </ul>
  *
- * <h3>💡 Типичные сценарии</h3>
- * <pre>{@code
- * // После загрузки PDF
- * String safeId = pdfUploadService.upload(file);
- * PdfMetadata metadata = pdfAnalysisService.analyze(safeId);
- *
- * // Проверка перед извлечением страниц
- * if (metadata.totalPages() > 100) {
- *     throw new BusinessException("Too many pages");
- * }
- * }</pre>
+ * <p>Работает поверх абстракции {@link FileStorageService} и не зависит от конкретной реализации
+ * хранения (MinIO, S3 и т.п.). Для разбора PDF используется библиотека PDFBox.</p>
  *
  * @author Senior Java Developer
  * @since 1.0
- * @see PdfUploadService для загрузки PDF
- * @see PdfExtractionService для работы со страницами
  */
 @Slf4j
 @Service
@@ -55,78 +41,62 @@ import java.io.InputStream;
 public class PdfAnalysisService {
 
     /**
-     * Фиксированная поддиректория PDF файлов.
+     * Поддиректория, в которой по умолчанию ожидаются PDF‑файлы.
+     * Значение может быть переопределено через конфигурацию приложения.
      */
     @Value("${file-service.default-subfolder:pdfs}")
     private String defaultSubfolder;
 
     /**
-     * Хранилище для чтения PDF потоков.
+     * Сервис файлового хранилища, используемый для получения потоков PDF.
      */
     private final FileStorageService storage;
 
     /**
-     * Анализирует структуру PDF и возвращает количество страниц.
+     * Анализирует структуру PDF и возвращает метаданные с количеством страниц.
      *
-     * <h4>🔄 Алгоритм (O(1) по времени):</h4>
+     * <p>Алгоритм работы:</p>
      * <ol>
-     *   <li>Чтение PDF stream из хранилища</li>
-     *   <li>PDFBox Loader (parse header + page tree)</li>
-     *   <li>{@code document.getNumberOfPages()} (cache в PDDocument)</li>
-     *   <li>Автоматическое закрытие ресурсов</li>
+     *   <li>получение потока PDF по {@code safeId} и {@code defaultSubfolder} из {@link FileStorageService};</li>
+     *   <li>загрузка документа через PDFBox {@link Loader#loadPDF(org.apache.pdfbox.io.RandomAccessRead)};</li>
+     *   <li>вычисление количества страниц методом {@code document.getNumberOfPages()};</li>
+     *   <li>закрытие всех ресурсов в блоке try‑with‑resources.</li>
      * </ol>
      *
-     * <h4>🚨 Обработка ошибок</h4>
-     * <ul>
-     *   <li>Файл не найден → PdfNotFoundException</li>
-     *   <li>Повреждённый PDF → PdfNotFoundException</li>
-     *   <li>IO ошибки → PdfNotFoundException</li>
-     * </ul>
-     *
-     * <h4>⚡ Performance</h4>
-     * <ul>
-     *   <li>1 страница: &lt; 50ms</li>
-     *   <li>1000 страниц: &lt; 200ms</li>
-     *   <li>Memory: &lt; 10MB (только метаданные)</li>
-     * </ul>
+     * <p>Метод предназначен для лёгкой проверки корректности PDF и получения информации
+     * о количестве страниц перед последующей обработкой (извлечение, сжатие и т.п.).</p>
      *
      * @param safeId уникальный идентификатор PDF в хранилище
-     * @return метаданные с точным количеством страниц
-     * @throws PdfNotFoundException если PDF недоступен/повреждён
+     * @return объект {@link PdfMetadata} с идентификатором и общим количеством страниц
+     * @throws PdfNotFoundException если PDF не найден, повреждён или недоступен для чтения
      */
     @NonNull
     public PdfMetadata analyze(@NonNull String safeId) {
         try (InputStream pdfStream = storage.getFileAsStream(safeId, defaultSubfolder);
              var document = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(pdfStream))) {
 
-            // O(1) вызов — количество страниц кешируется в PDDocument
             int totalPages = document.getNumberOfPages();
 
-            log.debug("✅ PDF analyzed: {} → {} pages", safeId, totalPages);
+            log.debug("PDF analyzed: {} → {} pages", safeId, totalPages);
             return new PdfMetadata(safeId, totalPages);
 
         } catch (Exception e) {
-            log.error("❌ Failed to analyze PDF metadata: {}", safeId, e);
+            log.error("Failed to analyze PDF metadata: {}", safeId, e);
             throw new PdfNotFoundException("PDF not found or corrupted: " + safeId);
         }
     }
 
     /**
-     * Подсчёт общего количества страниц в PDF.
+     * Возвращает общее количество страниц в PDF‑документе.
      *
-     * <h4>⚡ Performance</h4>
-     * <ul>
-     *   <li>Время: &lt; 50ms (1 страница)</li>
-     *   <li>Время: &lt; 200ms (1000 страниц)</li>
-     *   <li>Memory: &lt; 10MB (только метаданные)</li>
-     * </ul>
+     * <p>Является удобной обёрткой над {@link #analyze(String)} для случаев,
+     * когда требуется только число страниц без дополнительных метаданных.</p>
      *
-     * @param safeId уникальный идентификатор PDF
-     * @return точное количество страниц
-     * @throws PdfNotFoundException если PDF недоступен/повреждён
+     * @param safeId уникальный идентификатор PDF в хранилище
+     * @return точное количество страниц документа
+     * @throws PdfNotFoundException если PDF не найден, повреждён или недоступен для чтения
      */
     public int getTotalPages(@NonNull String safeId) {
         return analyze(safeId).totalPages();
     }
-
 }

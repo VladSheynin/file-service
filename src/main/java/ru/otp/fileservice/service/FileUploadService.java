@@ -18,24 +18,65 @@ import java.time.format.DateTimeFormatter;
 /**
  * Сервис загрузки файлов в MinIO бакет.
  *
- * Формат сохранения: {@code subfolder/yyyy-MM-dd/safeId}
+ * <p><b>Формат ключа (objectName)</b></p>
+ * <p>Все файлы сохраняются по схеме:</p>
+ * <pre>{@code subfolder/yyyy-MM-dd/safeId}</pre>
+ * где:
+ * <ul>
+ *   <li>{@code subfolder} — логическая подпапка (например, {@code raw}, {@code processed}, {@code pdfs});</li>
+ *   <li>{@code yyyy-MM-dd} — текущая дата на момент сохранения в формате ISO;</li>
+ *   <li>{@code safeId} — безопасный идентификатор файла, сгенерированный {@link FileIdGenerator}.</li>
+ * </ul>
+ *
+ * <p>Данный сервис не занимается валидацией имён файлов и выбором подпапки — эти решения принимаются
+ * на более высоком уровне (фасад, контроллер), здесь реализована только низкоуровневая запись в MinIO.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileUploadService {
 
+    /**
+     * Клиент MinIO, используемый для операций записи объектов.
+     */
     private final MinioClient minioClient;
+
+    /**
+     * Имя бакета, в который сохраняются файлы.
+     */
     private final String bucket;
+
+    /**
+     * Стратегия формирования ключей (objectName) для объектов в бакете.
+     */
     private final ObjectKeyStrategy keyStrategy;
+
+    /**
+     * Генератор безопасных идентификаторов файлов (safeId), используемых в ключах.
+     */
     private final FileIdGenerator fileIdGenerator;
 
     /**
-     * Новый API: сохраняет MultipartFile и возвращает UploadResponse с objectName.
+     * Новый API: сохраняет {@link MultipartFile} и возвращает {@link UploadResponse} с данными о загрузке.
+     *
+     * <p>Поведение:</p>
+     * <ul>
+     *   <li>При пустом файле ({@link MultipartFile#isEmpty()}) выбрасывается {@link IllegalStateException}
+     *       с сообщением {@code "File is empty"}.</li>
+     *   <li>Безопасный идентификатор {@code safeId} генерируется из исходного имени файла
+     *       с помощью {@link FileIdGenerator}.</li>
+     *   <li>Ключ {@code objectName} формируется через {@link ObjectKeyStrategy#buildDated(String, String, LocalDate)}
+     *       с использованием текущей даты {@link LocalDate#now()}.</li>
+     *   <li>Тип содержимого берётся из {@link MultipartFile#getContentType()},
+     *       при {@code null} используется {@code application/octet-stream}.</li>
+     *   <li>При любой ошибке записи в MinIO генерируется {@link UploadFailedException} с {@code safeId} и исходным cause.</li>
+     * </ul>
      *
      * @param file      файл из HTTP‑запроса
-     * @param subfolder подпапка бакета
-     * @return DTO с ID и базовой метаинформацией
+     * @param subfolder логическая подпапка бакета (префикс для ключей)
+     * @return DTO с безопасным ID, исходным именем, размером и датой загрузки
+     * @throws IllegalStateException   если файл пустой
+     * @throws UploadFailedException   при ошибках записи в MinIO
      */
     @NonNull
     public UploadResponse storeFile(@NonNull MultipartFile file,
@@ -77,6 +118,25 @@ public class FileUploadService {
         }
     }
 
+    /**
+     * Сохраняет исходный файл в хранилище с датным префиксом и заданным {@code safeId}.
+     *
+     * <p>Метод используется для сценариев, где безопасный идентификатор заранее известен
+     * (например, сформирован на более высоком уровне) и должен быть напрямую использован в ключе.</p>
+     *
+     * <p><b>Особенности:</b></p>
+     * <ul>
+     *   <li>Тип содержимого задаётся жёстко как {@code application/pdf}, метод ориентирован на PDF‑файлы.</li>
+     *   <li>Ключ формируется по схеме {@code subfolder/yyyy-MM-dd/safeId} с использованием текущей даты.</li>
+     *   <li>При ошибке записи в MinIO выбрасывается {@link UploadFailedException} с указанным {@code safeId}.</li>
+     * </ul>
+     *
+     * @param file      файл из HTTP‑запроса (ожидается PDF)
+     * @param subfolder логическая подпапка бакета
+     * @param safeId    безопасный идентификатор файла
+     * @return тот же {@code safeId}, который был передан на вход
+     * @throws UploadFailedException при ошибках записи в MinIO
+     */
     @NonNull
     public String saveOriginalFile(@NonNull MultipartFile file,
                                    @NonNull String subfolder,
@@ -101,6 +161,24 @@ public class FileUploadService {
         }
     }
 
+    /**
+     * Сохраняет файл по байтовому массиву с датным префиксом и заданным {@code safeId}.
+     *
+     * <p>Метод предназначен для внутренних сценариев, когда содержимое файла уже получено
+     * в виде массива байт (например, результат обработки PDF) и не завязано на {@link MultipartFile}.</p>
+     *
+     * <p><b>Особенности:</b></p>
+     * <ul>
+     *   <li>Тип содержимого всегда {@code application/pdf}, метод сфокусирован на PDF‑файлах.</li>
+     *   <li>Ключ формируется по схеме {@code subfolder/yyyy-MM-dd/safeId} с использованием текущей даты.</li>
+     *   <li>При ошибке записи выбрасывается {@link UploadFailedException} с указанным {@code safeId}.</li>
+     * </ul>
+     *
+     * @param fileBytes байты файла (ожидается PDF-содержимое)
+     * @param subfolder логическая подпапка бакета
+     * @param safeId    безопасный идентификатор файла
+     * @throws UploadFailedException при ошибках записи в MinIO
+     */
     public void saveFileFromBytes(@NonNull byte[] fileBytes,
                                   @NonNull String subfolder,
                                   @NonNull String safeId) {

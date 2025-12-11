@@ -14,12 +14,41 @@ import org.springframework.security.web.SecurityFilterChain;
 
 import java.util.*;
 
+/**
+ * Конфигурация безопасности для файлового сервиса.
+ *
+ * <p>Реализует OAuth2 Resource Server с JWT‑аутентификацией и ролевой моделью на базе Keycloak.</p>
+ *
+ * <p>Основные задачи:</p>
+ * <ul>
+ *   <li>извлечение прав доступа из стандартных scope’ов и клиентских ролей Keycloak;</li>
+ *   <li>настройка stateless‑безопасности для REST‑API (JWT без серверных сессий);</li>
+ *   <li>разграничение доступа к эндпоинтам по ролям чтения/записи файлов.</li>
+ * </ul>
+ */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
+    /**
+     * Идентификатор клиента в Keycloak, используемый для извлечения ролей
+     * из {@code resource_access.<clientId>.roles}.
+     */
     private static final String CLIENT_ID = "file-service-api";
 
+    /**
+     * Извлекает коллекцию GrantedAuthority из JWT.
+     *
+     * <p>Комбинирует два источника:</p>
+     * <ul>
+     *   <li>стандартные authorities на основе scope’ов (через {@link JwtGrantedAuthoritiesConverter});</li>
+     *   <li>клиентские роли из {@code resource_access.file-service-api.roles},
+     *   маппируя их в вид {@code ROLE_<ROLE_NAME>}.</li>
+     * </ul>
+     *
+     * @param jwt токен JWT, выданный провайдером (например, Keycloak)
+     * @return коллекция полномочий, используемых Spring Security при авторизации
+     */
     private static Collection<GrantedAuthority> extractAuthorities(Jwt jwt) {
         // 1. Стандартные scope'ы (SCOPE_xxx)
         JwtGrantedAuthoritiesConverter scopesConverter = new JwtGrantedAuthoritiesConverter();
@@ -29,7 +58,7 @@ public class SecurityConfig {
         Map<String, Object> resourceAccess = jwt.getClaim("resource_access");
         if (resourceAccess != null) {
             Object clientObj = resourceAccess.get(CLIENT_ID);
-            if (clientObj instanceof Map<?,?> clientMap) {
+            if (clientObj instanceof Map<?, ?> clientMap) {
                 Object rolesObj = clientMap.get("roles");
                 if (rolesObj instanceof Collection<?> roles) {
                     for (Object r : roles) {
@@ -44,6 +73,22 @@ public class SecurityConfig {
         return authorities;
     }
 
+    /**
+     * Определяет фильтрационную цепочку безопасности для HTTP‑запросов.
+     *
+     * <p>Ключевые настройки:</p>
+     * <ul>
+     *   <li>CSRF отключен, сессии не создаются (stateless);</li>
+     *   <li>эндпоинты Actuator и Swagger доступны без аутентификации;</li>
+     *   <li>операции записи файлов (upload/compress) доступны только с ролью {@code ROLE_FILE_WRITE};</li>
+     *   <li>операции чтения/просмотра доступны ролям {@code ROLE_FILE_READ} или {@code ROLE_FILE_WRITE};</li>
+     *   <li>все прочие запросы требуют аутентифицированного JWT.</li>
+     * </ul>
+     *
+     * @param http объект конфигурации {@link HttpSecurity}
+     * @return сконфигурированная {@link SecurityFilterChain}
+     * @throws Exception при ошибках конфигурации безопасности
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 

@@ -20,7 +20,6 @@ ru\otp\fileservice\service\UuidFileIdGenerator.class
 ru\otp\fileservice\service\FileIdGenerator.class
 ru\otp\fileservice\config\SecurityConfig.class
 ru\otp\fileservice\exception\GlobalExceptionHandler.class
-ru\otp\fileservice\service\PdfUploadService.class
 ru\otp\fileservice\exception\UploadFailedException.class
 ru\otp\fileservice\config\MinioConfig.class
 ru\otp\fileservice\controller\PdfController.class

@@ -14,9 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import ru.otp.fileservice.dto.PdfPageRange;
-import ru.otp.fileservice.dto.PdfUploadResult;
 import ru.otp.fileservice.service.PdfFacadeService;
 
 /**
@@ -40,29 +38,13 @@ public class PdfController {
 
     private final PdfFacadeService pdfFacadeService;
 
-/*    @PostMapping("/upload")
-    @Operation(summary = "Загрузить PDF",
-            description = "Загружает PDF в указанную подпапку и возвращает objectName и метаданные.")
-    @ApiResponses({
-            @ApiResponse(
-                    responseCode = "200",
-                    description = "PDF успешно загружен",
-                    content = @Content(schema = @Schema(implementation = PdfUploadResult.class))
-            ),
-            @ApiResponse(responseCode = "400", description = "Некорректный файл"),
-            @ApiResponse(responseCode = "500", description = "Ошибка при сохранении PDF")
-    })
-    public ResponseEntity<PdfUploadResult> uploadPdf(
-            @RequestPart("file") MultipartFile file,
-            @RequestParam String subfolder
-    ) {
-        PdfUploadResult result = pdfFacadeService.upload(file, subfolder);
-        return ResponseEntity.ok(result);
-    }*/
-
     @GetMapping("/{objectName}/pages")
-    @Operation(summary = "Получить количество страниц PDF",
-            description = "Возвращает число страниц по objectName PDF.")
+    @Operation(
+            summary = "Получить количество страниц PDF",
+            description = "Возвращает число страниц по objectName PDF. " +
+                    "Нумерация страниц считается 1-based (первая страница имеет номер 1). " +
+                    "Если PDF по указанному objectName не найден, возвращается HTTP 404."
+    )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Количество страниц успешно получено"),
             @ApiResponse(responseCode = "404", description = "PDF не найден")
@@ -79,7 +61,8 @@ public class PdfController {
     @Operation(
             summary = "Скачать диапазон страниц PDF",
             description = "Извлекает страницы из PDF и отдаёт как файл для скачивания. " +
-                    "Поддерживает единичные страницы (start == end)."
+                    "Поддерживает единичные страницы (start == end). " +
+                    "Диапазон задаётся в 1-based нумерации и должен удовлетворять ограничениям: start >= 1, end >= start, end <= общее количество страниц."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Страницы успешно скачаны"),
@@ -87,11 +70,19 @@ public class PdfController {
             @ApiResponse(responseCode = "404", description = "PDF не найден")
     })
     public ResponseEntity<InputStreamResource> downloadPages(
-            @Parameter(description = "Полный идентификатор исходного PDF (objectName)")
+            @Parameter(
+                    description = "Полный идентификатор исходного PDF (objectName)"
+            )
             @PathVariable String objectName,
-            @Parameter(description = "Первая страница (1-based)")
+            @Parameter(
+                    description = "Первая страница (1-based, start >= 1 и start <= end)",
+                    example = "1"
+            )
             @PathVariable int start,
-            @Parameter(description = "Последняя страница (1-based, inclusive)")
+            @Parameter(
+                    description = "Последняя страница (1-based, inclusive; end >= start и end <= общее количество страниц)",
+                    example = "5"
+            )
             @PathVariable int end
     ) {
         InputStreamResource resource = pdfFacadeService.downloadPages(objectName, start, end);
@@ -108,7 +99,8 @@ public class PdfController {
     @Operation(
             summary = "Сохранить диапазон страниц как новый PDF",
             description = "Извлекает страницы из PDF и сохраняет их как новый файл в хранилище " +
-                    "с распознаваемым именем."
+                    "с распознаваемым именем. Диапазон задаётся в 1-based нумерации и должен удовлетворять " +
+                    "ограничениям: start >= 1, end >= start, end <= общее количество страниц."
     )
     @ApiResponses({
             @ApiResponse(
@@ -120,11 +112,19 @@ public class PdfController {
             @ApiResponse(responseCode = "404", description = "PDF не найден")
     })
     public ResponseEntity<PdfPageRange> savePages(
-            @Parameter(description = "Полный идентификатор исходного PDF (objectName)")
+            @Parameter(
+                    description = "Полный идентификатор исходного PDF (objectName)"
+            )
             @PathVariable String objectName,
-            @Parameter(description = "Первая страница (1-based)")
+            @Parameter(
+                    description = "Первая страница (1-based, start >= 1 и start <= end)",
+                    example = "1"
+            )
             @PathVariable int start,
-            @Parameter(description = "Последняя страница (1-based, inclusive)")
+            @Parameter(
+                    description = "Последняя страница (1-based, inclusive; end >= start и end <= общее количество страниц)",
+                    example = "5"
+            )
             @PathVariable int end
     ) {
         PdfPageRange result = pdfFacadeService.savePages(objectName, start, end);

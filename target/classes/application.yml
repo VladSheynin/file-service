@@ -35,9 +35,9 @@ management:
 logging:
   level:
     ru.otp.fileservice: DEBUG
-    org.springframework.security: TRACE
-    org.springframework.security.oauth2.server.resource: TRACE
-    org.springframework.security.authentication: TRACE
+    org.springframework.security: DEBUG
+    org.springframework.security.oauth2.server.resource: DEBUG
+    org.springframework.security.authentication: DEBUG
     org.springframework.web: DEBUG
 
 ---

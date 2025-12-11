@@ -1,7 +1,7 @@
 package ru.otp.fileservice.service;
 
 import lombok.RequiredArgsConstructor;
-import org.jetbrains.annotations.NotNull;
+import org.springframework.lang.NonNull;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -38,9 +38,9 @@ public class FileStorageFacade {
      * @param subfolder логическая подпапка (может использоваться стратегией генерации ключей)
      * @return результат загрузки, включающий {@code objectName} для дальнейших операций
      */
-    @NotNull
-    public UploadResponse upload(@NotNull MultipartFile file,
-                                 @NotNull String subfolder) {
+    @NonNull
+    public UploadResponse upload(@NonNull MultipartFile file,
+                                 @NonNull String subfolder) {
         if (file.isEmpty()) {
             throw new InvalidFilenameException("Uploaded file is empty");
         }
@@ -55,8 +55,8 @@ public class FileStorageFacade {
      * @param objectName полный путь объекта в MinIO
      * @return дескриптор скачиваемого файла (stream + имя для Content-Disposition)
      */
-    @NotNull
-    public DownloadDescriptor download(@NotNull String objectName) {
+    @NonNull
+    public DownloadDescriptor download(@NonNull String objectName) {
         Objects.requireNonNull(objectName, "objectName must not be null");
 
         InputStreamResource resource = fileStorageService.downloadFile(objectName);
@@ -77,8 +77,8 @@ public class FileStorageFacade {
      * @param subfolder подпапка в бакете
      * @return список файлов в виде DTO {@link StoredFileInfo}
      */
-    @NotNull
-    public List<StoredFileInfo> listFiles(@NotNull String subfolder) {
+    @NonNull
+    public List<StoredFileInfo> listFiles(@NonNull String subfolder) {
         Objects.requireNonNull(subfolder, "subfolder must not be null");
         return fileStorageService.listFiles(subfolder);
     }
@@ -90,9 +90,9 @@ public class FileStorageFacade {
      * @param subfolder  логическая подпапка
      * @return список файлов
      */
-    @NotNull
-    public List<StoredFileInfo> listFilesByDate(@NotNull LocalDate uploadDate,
-                                                @NotNull String subfolder) {
+    @NonNull
+    public List<StoredFileInfo> listFilesByDate(@NonNull LocalDate uploadDate,
+                                                @NonNull String subfolder) {
         Objects.requireNonNull(uploadDate, "uploadDate must not be null");
         Objects.requireNonNull(subfolder, "subfolder must not be null");
         return fileStorageService.listFilesByDate(uploadDate, subfolder);
@@ -105,9 +105,9 @@ public class FileStorageFacade {
      * @param subfolder логическая подпапка или корень поиска
      * @return список найденных файлов
      */
-    @NotNull
-    public List<StoredFileInfo> searchByName(@NotNull String namePart,
-                                             @NotNull String subfolder) {
+    @NonNull
+    public List<StoredFileInfo> searchByName(@NonNull String namePart,
+                                             @NonNull String subfolder) {
         Objects.requireNonNull(namePart, "namePart must not be null");
         Objects.requireNonNull(subfolder, "subfolder must not be null");
         return fileStorageService.searchByName(namePart, subfolder);
@@ -119,8 +119,8 @@ public class FileStorageFacade {
      * @param objectName полный путь объекта в MinIO
      * @return последний сегмент пути
      */
-    @NotNull
-    private String extractFilename(@NotNull String objectName) {
+    @NonNull
+    private String extractFilename(@NonNull String objectName) {
         int idx = objectName.lastIndexOf('/');
         return idx >= 0 ? objectName.substring(idx + 1) : objectName;
     }
