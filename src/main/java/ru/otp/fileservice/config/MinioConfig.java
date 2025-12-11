@@ -8,8 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.otp.fileservice.exception.FileStorageException;
-import ru.otp.fileservice.service.DatedPrefixKeyStrategy;
-import ru.otp.fileservice.service.ObjectKeyStrategy;
+import ru.otp.fileservice.service.storage.strategy.DatedPrefixKeyStrategy;
+import ru.otp.fileservice.service.storage.strategy.ObjectKeyStrategy;
 
 /**
  * Конфигурация интеграции с MinIO.

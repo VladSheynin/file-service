@@ -15,7 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import ru.otp.fileservice.dto.PdfPageRange;
-import ru.otp.fileservice.service.PdfFacadeService;
+import ru.otp.fileservice.service.facade.PdfFacadeService;
 
 /**
  * REST‑контроллер для работы с PDF документами.

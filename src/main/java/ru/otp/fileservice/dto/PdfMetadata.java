@@ -1,6 +1,6 @@
 package ru.otp.fileservice.dto;
 
-import ru.otp.fileservice.service.PdfAnalysisService;
+import ru.otp.fileservice.service.pdf.PdfAnalysisService;
 
 /**
  * Метаданные PDF документа (извлечённые из PDDocument).

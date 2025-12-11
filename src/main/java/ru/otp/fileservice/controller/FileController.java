@@ -24,7 +24,7 @@ import ru.otp.fileservice.dto.UploadResponse;
 import ru.otp.fileservice.exception.InvalidFilenameException;
 import ru.otp.fileservice.exception.InvalidParameterException;
 import ru.otp.fileservice.exception.UploadFailedException;
-import ru.otp.fileservice.service.FileStorageFacade;
+import ru.otp.fileservice.service.facade.FileStorageFacade;
 
 import java.time.LocalDate;
 import java.util.List;

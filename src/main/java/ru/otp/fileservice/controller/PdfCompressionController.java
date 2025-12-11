@@ -20,7 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 import ru.otp.fileservice.exception.InvalidFilenameException;
 import ru.otp.fileservice.exception.InvalidParameterException;
 import ru.otp.fileservice.exception.PdfProcessingException;
-import ru.otp.fileservice.service.PdfGrayscaleCompressionService;
+import ru.otp.fileservice.service.pdf.PdfGrayscaleCompressionService;
 
 import java.util.Objects;
 

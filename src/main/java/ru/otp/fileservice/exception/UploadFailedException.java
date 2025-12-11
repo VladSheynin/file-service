@@ -1,7 +1,7 @@
 package ru.otp.fileservice.exception;
 
 import org.springframework.lang.NonNull;
-import ru.otp.fileservice.service.FileUploadService;
+import ru.otp.fileservice.service.storage.FileUploadService;
 
 /**
  * Исключение, сигнализирующее о неудачной загрузке файла в хранилище.
