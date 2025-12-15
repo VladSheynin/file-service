@@ -102,7 +102,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
-                        .requestMatchers("/api/files/upload", "/api/pdf/upload", "/api/pdf-compress/**")
+                        .requestMatchers("/api/files/upload", "/api/pdf-compress/**")
                         .hasAuthority("ROLE_FILE_WRITE")
 
                         .requestMatchers("/api/files/**", "/api/pdf/**")
